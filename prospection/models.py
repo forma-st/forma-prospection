@@ -20,7 +20,10 @@ class Parametres(models.Model):
     seuil_palier_a = models.PositiveSmallIntegerField("Seuil du palier A", default=70)
     seuil_palier_b = models.PositiveSmallIntegerField("Seuil du palier B", default=50)
     part_sst = models.PositiveSmallIntegerField("Part de l'effectif à former SST (%)", default=12)
-    departements_prioritaires = models.CharField(max_length=200, default="95,78,92,93,94,75,77,91,60")
+    departements_prioritaires = models.CharField(
+        max_length=200, blank=True, default="95,78,92,93,94,75,77,91,60",
+        help_text="Séparés par des virgules. Vide = France entière.",
+    )
     objectif_actions_jour = models.PositiveSmallIntegerField("Objectif d'actions par jour", default=8)
 
     linkedin_actif = models.BooleanField(

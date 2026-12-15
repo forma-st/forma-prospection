@@ -61,6 +61,14 @@ class ScoreEtBesoin(TestCase):
         p.save()
         self.assertEqual(recalculer(c, p).palier, "B")
 
+    def test_departements_vides_france_entiere(self):
+        c = vexin()
+        p = Parametres.get()
+        p.departements_prioritaires = "13"
+        hors_zone = recalculer(c, p).score_adequation
+        p.departements_prioritaires = ""
+        self.assertEqual(recalculer(c, p).score_adequation, min(100, hors_zone + 10))
+
 
 class Echeances(TestCase):
     def test_mac_sst_a_24_mois_et_fin_de_mois(self):

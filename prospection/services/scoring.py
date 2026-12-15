@@ -27,7 +27,8 @@ def score_adequation(c: Compte, p: Parametres) -> int:
     e = c.effectif or 0
     s += 30 if 50 <= e <= 1000 else 22 if e > 1000 else 18 if e >= 20 else 5
     s += 15 if c.nb_etablissements > 10 else 10 if c.nb_etablissements > 1 else 0
-    s += 15 if c.departement in p.departements() else 5
+    deps = p.departements()  # liste vide = France entière
+    s += 15 if not deps or c.departement in deps else 5
     s += (10 if c.icpe else 0) + (5 if c.erp else 0)
     return min(100, s)
 
