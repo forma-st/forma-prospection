@@ -95,6 +95,7 @@ class Compte(models.Model):
     naf = models.CharField("Code NAF", max_length=6, blank=True)
     segment = models.CharField(max_length=20, choices=regles.SEGMENT_CHOICES, default="autre")
     effectif = models.PositiveIntegerField(default=20)
+    effectif_connu = models.BooleanField(default=True, help_text="Faux si l'effectif est une valeur par défaut (import sans effectif) : les textes ne le citent pas.")
     nb_etablissements = models.PositiveIntegerField("Établissements", default=1)
     code_postal = models.CharField(max_length=5, blank=True)
     ville = models.CharField(max_length=120, blank=True)
@@ -495,8 +496,9 @@ class EtapeSequence(models.Model):
     delai_jours = models.PositiveSmallIntegerField("Jours après l'étape précédente", default=0)
     canal_redaction = models.CharField(max_length=10, choices=[("email", "Premier e-mail"), ("relance", "Relance")], default="email",
                                        help_text="Texte proposé par l'outil si l'objet et le corps sont vides.")
-    objet = models.CharField(max_length=200, blank=True, help_text="Variables : {entreprise}, {prenom}, {nom}, {besoin_sst}, {signal}")
-    corps = models.TextField(blank=True, help_text="Vide = texte rédigé par l'outil pour chaque prospect, à partir de sa fiche.")
+    objet = models.CharField(max_length=200, blank=True, help_text="Variables : {entreprise}, {ville}, {prenom}, {nom}, {besoin_sst}, {signal}")
+    corps = models.TextField(blank=True, help_text="Vide = texte rédigé par l'outil pour chaque prospect, à partir de sa fiche. "
+                             "Variables : {salutation}, {entreprise}, {ville}, {prenom}, {nom}, {signature}.")
     intitule = models.CharField("Intitulé de la tâche", max_length=200, blank=True)
 
     class Meta:

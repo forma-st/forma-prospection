@@ -79,6 +79,7 @@ def appliquer(c: Compte, r: dict, confiance: int, utilisateur=None) -> Compte:
     tranche = r.get("tranche_effectif_salarie") or siege.get("tranche_effectif_salarie")
     if tranche in regles.TRANCHES and regles.TRANCHES[tranche]:
         c.effectif = regles.TRANCHES[tranche]
+        c.effectif_connu = True
     c.nb_etablissements = r.get("nombre_etablissements_ouverts") or c.nb_etablissements
     c.code_postal = siege.get("code_postal") or c.code_postal
     c.ville = _titre(siege.get("libelle_commune") or "") or c.ville

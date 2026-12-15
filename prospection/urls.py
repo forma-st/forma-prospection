@@ -14,6 +14,7 @@ urlpatterns = [
     path("import/", views.import_fichier, name="import"),
     path("import/<int:pk>/", views.import_detail, name="import_detail"),
     path("import/<int:pk>/annuler/", views.import_annuler, name="import_annuler"),
+    path("planifier-appels/", views.planifier_appels, name="planifier_appels"),
     path("import/acheteurs-ao/", views.acheteurs_ao, name="acheteurs_ao"),
     path("formao/synchroniser/", views.formao_synchroniser, name="formao_synchroniser"),
     path("historique/", views.historique, name="historique"),

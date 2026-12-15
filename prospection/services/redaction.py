@@ -67,13 +67,24 @@ def _accroche(c: Compte, g) -> str:
 
 
 def _besoin_txt(c: Compte, b: dict) -> str:
-    t = (f"Pour un effectif d'environ {c.effectif} personnes, l'INRS recommande {b['sst']} sauveteurs secouristes du travail, "
-         f"soit {b['sessions_sst']} session{'s' if b['sessions_sst'] > 1 else ''}, puis un recyclage tous les 24 mois.")
+    if not c.effectif_connu:  # effectif par défaut (import) : on ne cite pas de chiffre
+        t = "L'INRS recommande de former 10 à 15 % des salariés au sauvetage secourisme du travail, puis un recyclage tous les 24 mois."
+    else:
+        t = (f"Pour un effectif d'environ {c.effectif} personnes, l'INRS recommande {b['sst']} sauveteurs secouristes du travail, "
+             f"soit {b['sessions_sst']} session{'s' if b['sessions_sst'] > 1 else ''}, puis un recyclage tous les 24 mois.")
     t += (" Les exercices d'évacuation sont aussi à organiser tous les 6 mois"
           + (", un point sensible pour un site classé ICPE" if c.icpe else ", avec un public à guider" if c.erp else "") + ".")
     if b["opco_finance"]:
         t += f" Avec moins de 50 salariés, ces formations sont en général finançables par votre {c.opco or 'OPCO'}."
     return t
+
+
+def _besoin_appel(c: Compte, b: dict) -> str:
+    if not c.effectif_connu:
+        return ("Effectif inconnu : à demander en premier. Repères : 10 à 15 % de SST (INRS), "
+                f"{b['exercices']} exercices d'évacuation par an, manutention pour une partie des équipes.")
+    return (f"{b['sst']} SST recommandés ({b['sessions_sst']} session{'s' if b['sessions_sst'] > 1 else ''}), "
+            f"{b['exercices']} exercices d'évacuation par an, {b['manutention']} salariés exposés à la manutention.")
 
 
 def generer(c: Compte, contact: Contact | None, canal: str = "email", ton: str = "direct", consigne: str = "") -> dict:
@@ -82,7 +93,8 @@ def generer(c: Compte, contact: Contact | None, canal: str = "email", ton: str =
     g = c.signal_principal()
     court = "court" in consigne.lower()
     umfi = any(m in consigne.lower() for m in ("umfi", "mobile", "camion"))
-    nom = contact.nom_complet if contact and contact.role != "standard" else ""
+    # Sans prénom (civilité retirée à l'import), « Bonjour Rollin » sonne faux : salutation neutre
+    nom = contact.nom_complet if contact and contact.role != "standard" and contact.prenom else ""
     salut = "Madame, Monsieur," if ton == "institutionnel" else (f"Bonjour {nom}," if nom else "Bonjour,")
 
     if canal == "email":
@@ -127,7 +139,7 @@ DÉCOUVERTE
 3. Qui décide et qui finance les formations (RH, QSE, direction de site, OPCO) ?
 
 BESOIN ESTIMÉ À ÉVOQUER
-{b['sst']} SST recommandés ({b['sessions_sst']} session{'s' if b['sessions_sst'] > 1 else ''}), {b['exercices']} exercices d'évacuation par an, {b['manutention']} salariés exposés à la manutention.
+{_besoin_appel(c, b)}
 
 OBJECTIONS
 · « On a déjà un prestataire » → « Très bien. Quand se termine le contrat ? Je vous propose une session pilote pour comparer. »
@@ -143,8 +155,9 @@ Proposer un rendez-vous de 30 minutes (Teams ou sur site) et deux créneaux pré
 
     # relance
     sites = f"un réseau de {c.nb_etablissements} sites" if c.nb_etablissements > 1 else "un site"
+    volume = (f"{b['sessions_sst']} session{'s' if b['sessions_sst'] > 1 else ''} SST" if c.effectif_connu else "les sessions SST")
     t = (f"{salut}\n\nJe reviens vers vous avec un élément concret : pour {sites} comme le vôtre, nous organisons en général "
-         f"{b['sessions_sst']} session{'s' if b['sessions_sst'] > 1 else ''} SST et {b['exercices']} exercices d'évacuation par an, "
+         f"{volume} et {b['exercices']} exercices d'évacuation par an, "
          "avec un seul interlocuteur et des dates calées sur vos plannings.\n\nEst-ce le bon moment pour en parler, ou préférez-vous "
          "que je revienne vers vous au premier trimestre ?\n\nBien cordialement,")
     return {"objet": "RE: " + (regles.SIGNAUX[g.type]["libelle"] if g else "Formations sécurité"), "texte": t + SIGNATURE + mention_information(c.source)}
@@ -158,7 +171,8 @@ def brief(c: Compte) -> str:
                "industrie": "machines, incendie, produits", "commerce": "public, manutention en réserve, personnel jeune",
                "collectivite": "agents techniques, ERP communaux", "btp": "chantiers, chutes, manutention"}.get(c.segment, "accueil du public, horaires décalés")
     lignes = [
-        f"{c.nom} ({c.ville or '?'}{', ' + c.departement if c.departement else ''}) : {seg}, NAF {c.naf or '?'}, environ {c.effectif} salariés"
+        f"{c.nom} ({c.ville or '?'}{', ' + c.departement if c.departement else ''}) : {seg}, NAF {c.naf or '?'}, "
+        + (f"environ {c.effectif} salariés" if c.effectif_connu else "effectif à confirmer")
         + (f" sur {c.nb_etablissements} sites" if c.nb_etablissements > 1 else "") + f". Source : {c.source or 'saisie'}.",
         f"Risques métier : {risques}" + (" ; site ICPE (risque incendie renforcé)" if c.icpe else "") + ".",
         f"Obligations : {b['sst']} SST recommandés, MAC tous les 24 mois, exercices d'évacuation tous les 6 mois, manutention pour environ {b['manutention']} salariés.",

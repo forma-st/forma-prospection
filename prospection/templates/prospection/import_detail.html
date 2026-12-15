@@ -1,8 +1,30 @@
-{% extends "prospection/base.html" %}
+{% extends "prospection/base.html" %}{% load prospection_tags %}
 {% block titre %}Import {{ imp.nom_fichier }}{% endblock %}
 {% block contenu %}
 <div class="top"><div class="t"><h1>{{ imp.nom_fichier }}</h1><div class="sub">{{ imp.get_type_display }} · {{ imp.lignes|length }} ligne{{ imp.lignes|length|pluralize }}{% if imp.applique_le %} · importé le {{ imp.applique_le|date:"d/m/Y H:i" }}{% endif %}</div></div>
 <a class="btn ghost" href="{% url 'prospection:import' %}">← Imports</a></div>
+{% if suite %}
+<div class="bilan">{% for st, n in suite.par_statut %}<a class="chip {{ st|classe_statut }}" href="{% url 'prospection:prospects' %}?import={{ imp.pk }}&statut={{ st|urlencode }}&tout=1"><b>{{ n }}</b> {{ st|lower }}</a>{% endfor %}</div>
+<section class="card suite" aria-labelledby="suite-titre">
+  <h2 id="suite-titre">Et maintenant ?</h2>
+  <p class="sub" style="margin:0 0 6px">{{ suite.total }} fiche{{ suite.total|pluralize }} créée{{ suite.total|pluralize }} ou complétée{{ suite.total|pluralize }}. Trois étapes pour en faire des rendez-vous.</p>
+  <ol class="etapes">
+    <li class="{% if not suite.a_planifier %}fait{% endif %}"><div><h3>Planifier les appels de qualification</h3>
+      {% if suite.a_planifier %}<p>{{ suite.a_planifier }} fiche{{ suite.a_planifier|pluralize }} à qualifier n'{{ suite.a_planifier|pluralize:"a,ont" }} pas encore d'appel prévu. L'outil répartit un appel par fiche sur les jours ouvrés, en commençant par les meilleurs scores. Chaque jour, ils s'affichent dans Ma journée.</p>
+      <form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="import" value="{{ imp.pk }}"><input type="hidden" name="retour" value="{{ request.path }}">
+        <label class="row small"><input type="number" name="par_jour" value="10" min="1" max="50" style="width:64px" aria-label="Appels par jour"> appels par jour</label><button class="btn">Planifier les appels</button></form>
+      {% else %}<p>Fait : chaque fiche à qualifier a un appel prévu. <a href="{% url 'prospection:taches' %}?type=appel">Voir les appels</a></p>{% endif %}</div></li>
+    <li><div><h3>Écrire à ceux qui ont un e-mail</h3>
+      <p>{{ suite.avec_email }} fiche{{ suite.avec_email|pluralize }} à qualifier {{ suite.avec_email|pluralize:"a,ont" }} un e-mail (direction ou boîte de l'établissement). Cochez-les dans la liste, puis inscrivez-les dans une séquence : « Reprise de contact » si vous avez déjà échangé avec eux, « EHPAD et médico-social » sinon. L'inscription arrête les appels prévus si le prospect répond.</p>
+      <a class="btn sec" href="{% url 'prospection:prospects' %}?import={{ imp.pk }}&vue=aqualifier">Ouvrir la liste de cet import</a></div></li>
+    <li><div><h3>Laisser dormir les « Pas maintenant »</h3>
+      <p>{% if suite.pas_maintenant %}{{ suite.pas_maintenant }} établissement{{ suite.pas_maintenant|pluralize }} {{ suite.pas_maintenant|pluralize:"est,sont" }} sous contrat cadre ou géré{{ suite.pas_maintenant|pluralize }} par un groupe. {{ suite.pas_maintenant|pluralize:"Il sort,Ils sortent" }} de la prospection active. Revenez-y quand un directeur change ou qu'un contrat se termine.{% else %}Aucun établissement mis de côté dans cet import.{% endif %}</p>
+      {% if suite.pas_maintenant %}<a class="btn ghost" href="{% url 'prospection:prospects' %}?import={{ imp.pk }}&statut=Pas+maintenant">Voir les {{ suite.pas_maintenant }}</a>{% endif %}</div></li>
+  </ol>
+  <p class="small muted" style="margin:4px 0 0">Pendant un appel, ouvrez la fiche : les échanges passés sont en haut, et le résultat se note en un clic.</p>
+</section>
+{% if imp.annulable %}<form method="post" action="{% url 'prospection:import_annuler' imp.pk %}" onsubmit="return confirm('Supprimer les {{ suite.total }} prospects créés par cet import ?')" class="small muted">{% csrf_token %}Une erreur dans le fichier ? Vous pouvez <button class="lien">annuler cet import</button> jusqu'au {{ suite.fin_annulation|date:"d/m/Y" }}.</form>{% endif %}
+{% else %}
 <form method="post">{% csrf_token %}
 <div class="card"><h2>Correspondance des colonnes</h2><p class="small muted" style="margin-top:0">Détectée d'après les intitulés. Corrigez si besoin, puis cliquez sur « Vérifier ».</p>
   <div class="tw"><table><thead><tr><th>Colonne du fichier</th><th>Champ de l'agent</th><th>Exemple</th></tr></thead><tbody>
@@ -22,5 +44,6 @@
 {% for x in analyse %}<tr><td>{{ forloop.counter|add:1 }}</td><td>{{ x.donnees.nom }}</td><td>{{ x.donnees.ville }}</td><td>{{ x.donnees.effectif }}</td><td class="small">{{ x.donnees.prenom }} {{ x.donnees.contact }}<div class="muted">{{ x.donnees.email }}</div></td>
 <td><span class="chip {{ x.classe }}">{{ x.etat }}</span><div class="small muted">{{ x.note }}</div></td></tr>{% endfor %}
 </tbody></table></div><p class="small muted">Les doublons complètent la fiche existante (contact ajouté) sans la dupliquer. Import annulable pendant 30 jours.</p></div>
+{% endif %}
 {% endif %}
 {% endblock %}

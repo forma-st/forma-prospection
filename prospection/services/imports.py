@@ -190,7 +190,7 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
             c = Compte(
                 nom=nom, adresse=o.get("adresse", "")[:255], siret=siret if valide and len(siret) == 14 else "", siren=siret[:9] if valide else "",
                 code_postal=o.get("code_postal", "")[:5], ville=o.get("ville", ""), naf=naf, segment=segment,
-                effectif=_entier(o.get("effectif", ""), 20) or 20, site_web=o.get("site_web", "") if o.get("site_web", "").startswith("http") else "",
+                effectif=_entier(o.get("effectif", ""), 20) or 20, effectif_connu=bool(_entier(o.get("effectif", ""))), site_web=o.get("site_web", "") if o.get("site_web", "").startswith("http") else "",
                 statut=statut, source=f"Import {imp.nom_fichier}", import_fichier=imp,
             )
             c.save()

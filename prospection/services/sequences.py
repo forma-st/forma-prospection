@@ -23,8 +23,23 @@ class InscriptionImpossible(Exception):
 
 def _variables(c: Compte, k: Contact) -> dict:
     g = c.signal_principal()
-    return {"entreprise": c.nom, "prenom": k.prenom or k.nom, "nom": k.nom, "besoin_sst": besoin(c)["sst"],
+    nominatif = k.role != "standard"
+    return {"entreprise": c.nom, "prenom": (k.prenom or k.nom) if nominatif else "", "nom": k.nom if nominatif else "",
+            "besoin_sst": besoin(c)["sst"], "ville": c.ville or "",
+            "salutation": f"Bonjour {k.prenom} {k.nom}," if nominatif and k.prenom else "Bonjour,",
+            "signature": redaction.SIGNATURE.strip("\n"),
             "signal": regles.SIGNAUX[g.type]["libelle"].lower() if g else "vos obligations de formation"}
+
+
+def contact_pour(sequence: Sequence, c: Compte) -> Contact | None:
+    """Le bon destinataire : si la séquence commence par un e-mail, le premier contact qui en a un
+    (décideur, puis autre personne, puis standard de l'établissement) ; sinon le contact principal."""
+    premiere = sequence.etapes.order_by("ordre").first()
+    if premiere and premiere.type == "email":
+        cs = [k for k in c.contacts_actifs() if k.email]
+        rang = {"decideur": 0, "prescripteur": 1, "utilisateur": 2, "standard": 3}
+        return min(cs, key=lambda k: rang.get(k.role, 2)) if cs else c.contact_principal()
+    return c.contact_principal()
 
 
 def rediger_etape(etape: EtapeSequence, k: Contact) -> tuple[str, str]:
@@ -124,3 +139,24 @@ def avancer(maintenant=None) -> dict:
             res["terminees"] += 1
         ins.save(update_fields=["etape_suivante", "prochaine_le", "statut"])
     return res
+
+
+def suggerer(c: Compte, sequences) -> tuple[Sequence | None, str]:
+    """Séquence conseillée pour ce compte, avec la raison en une phrase. `sequences` : séquences actives."""
+    par_nom = {s.nom: s for s in sequences}
+    a_email = any(k.email for k in c.contacts_actifs())
+    g = c.signal_principal()
+    deja = c.activites.filter(texte__startswith="Historique importé").exists()
+    regles_ = [
+        (not a_email, "Appels seulement", "aucun contact n'a d'e-mail"),
+        (deja, "Reprise de contact", "vous avez déjà échangé avec cet établissement"),
+        (bool(g) and g.type == "site", "Ouverture de site", "nouvel établissement"),
+        (bool(g) and g.type == "qse", "Recrutement QSE", "recrutement QSE en cours"),
+        (bool(g) and g.type == "mac", "Réactivation MAC SST", "recyclage SST à échéance"),
+        ((bool(g) and g.type in ("marche", "ao")) or c.segment == "collectivite", "Acheteur public avant marché", "acheteur public"),
+        (c.segment == "sante", "EHPAD et médico-social", "établissement de santé ou médico-social"),
+    ]
+    for condition, nom, raison in regles_:
+        if condition and nom in par_nom:
+            return par_nom[nom], raison
+    return None, ""

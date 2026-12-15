@@ -28,7 +28,7 @@ def _retour_sur(request, defaut: str) -> str:
     return r if r and url_has_allowed_host_and_scheme(r, allowed_hosts={request.get_host()}, require_https=request.is_secure()) else defaut
 
 
-VUES = [("tous", "Tous"), ("auto", "Trouvés automatiquement"), ("A", "Palier A"), ("signaux", "Avec signal"), ("sanscontact", "Sans contact"),
+VUES = [("tous", "Tous"), ("aqualifier", "À qualifier"), ("auto", "Trouvés automatiquement"), ("A", "Palier A"), ("signaux", "Avec signal"), ("sanscontact", "Sans contact"),
         ("public", "Acheteurs publics"), ("clients", "Clients")]
 
 
@@ -55,7 +55,7 @@ def journee(request):
     faites = svc_journee.faites_aujourd_hui(request.user)
     recents = Signal.objects.select_related("compte").filter(actif=True)[:6]
     from .services.recherche import bilan_nuit
-    from .services import couts_ia
+    from .services import couts_ia, qualification
     from .models import AppelIA
     return render(request, "prospection/journee.html", _ctx(
         request, couts=couts_ia.mois_en_cours() if (redaction.ia_disponible() or AppelIA.objects.exists()) else None,
@@ -63,6 +63,7 @@ def journee(request):
         objectif=p.objectif_actions_jour, pct=min(100, round(faites / max(1, p.objectif_actions_jour) * 100)), signaux=recents,
         nb_a=Compte.objects.filter(palier="A").exclude(statut__in=regles.STATUTS_INACTIFS).count(), bilan=bilan_nuit(), saison=regles.SAISONS[timezone.localdate().month],
         nb_actifs=Compte.objects.exclude(statut__in=regles.STATUTS_INACTIFS).count(),
+        sans_appel=len(qualification.sans_tache(list(Compte.objects.filter(statut__in=qualification.STATUTS_A_TRAITER)))),
     ))
 
 
@@ -103,6 +104,10 @@ def _filtrer(request):
         qs = qs.filter(signaux__actif=True).distinct()
     if vue == "auto":
         qs = qs.filter(source__startswith="Recherche auto")
+    if vue == "aqualifier" and not g.get("statut"):
+        qs = qs.filter(statut__in=["Nouveau", "À qualifier", "À contacter"])
+    if g.get("import", "").isdigit():
+        qs = qs.filter(import_fichier_id=int(g["import"]))
     comptes = list(qs.order_by("-score", "nom")[:500])
     if vue == "sanscontact":
         comptes = [c for c in comptes if not c.contact_principal() or c.contact_principal().role == "standard"]
@@ -118,8 +123,11 @@ def prospects(request):
     q = request.GET.copy()
     q.pop("affichage", None)
     colonnes = [(st, [c for c in comptes if c.statut == st]) for st in ["Nouveau", "À qualifier", "À contacter", "En contact", "A répondu", "RDV fixé", "Transmis au CRM"]]
+    imp = ImportFichier.objects.filter(pk=request.GET["import"]).first() if request.GET.get("import", "").isdigit() else None
+    sans_import = request.GET.copy()
+    sans_import.pop("import", None)
     return render(request, "prospection/prospects.html", _ctx(
-        request, comptes=comptes, vue=vue, vues=VUES, segments=regles.SEGMENT_CHOICES, statuts=regles.STATUTS, departements=deps, g=request.GET,
+        request, comptes=comptes, imp_filtre=imp, qs_sans_import=sans_import.urlencode(), vue=vue, vues=VUES, segments=regles.SEGMENT_CHOICES, statuts=regles.STATUTS, departements=deps, g=request.GET,
         affichage=affichage, qs_sans_affichage=q.urlencode(), colonnes=colonnes, sequences=Sequence.objects.filter(actif=True),
     ))
 
@@ -157,6 +165,8 @@ def compte(request, pk):
         contact = next(x for x in contacts if str(x.pk) == request.GET.get("contact")) if request.GET.get("contact") else c.contact_principal()
     except StopIteration:
         contact = c.contact_principal()
+    if canal in ("email", "relance") and not request.GET.get("contact") and contact and not contact.email:
+        contact = next((x for x in contacts if x.email and x.role != "standard"), None) or next((x for x in contacts if x.email), contact)
     message, erreur_ia = None, ""
     if request.GET.get("ia") and redaction.ia_disponible():
         try:
@@ -178,7 +188,11 @@ def compte(request, pk):
         oppose_email=bool(contact and contact.email and rgpd.est_oppose(contact.email)),
     )
     from .models import Inscription, Sequence
-    ctx["sequences_dispo"] = Sequence.objects.filter(actif=True)
+    ctx["sequences_dispo"] = list(Sequence.objects.filter(actif=True))
+    from .services import qualification, sequences as svc_sequences
+    ctx["seq_conseil"], ctx["seq_raison"] = svc_sequences.suggerer(c, ctx["sequences_dispo"])
+    ctx["resultats_appel"] = [(k, v[0]) for k, v in qualification.RESULTATS.items()]
+    ctx["taches_ouvertes"] = c.taches.filter(faite_le__isnull=True).order_by("echeance")[:3]
     ctx["inscription_en_cours"] = Inscription.objects.filter(contact__compte=c, statut__in=["active", "pause"]).select_related("sequence", "contact").first()
     g = c.signal_principal()
     ctx["controle_info"] = {
@@ -219,6 +233,8 @@ def compte_action(request, pk):
         c.departement = c.code_postal[:2] if c.code_postal else c.departement
         for champ in ("effectif", "nb_etablissements"):
             if request.POST.get(champ, "").isdigit():
+                if champ == "effectif" and int(request.POST[champ]) != c.effectif:
+                    c.effectif_connu = True
                 setattr(c, champ, int(request.POST[champ]))
         c.segment = request.POST.get("segment", c.segment)
         c.icpe, c.erp, c.est_client = bool(request.POST.get("icpe")), bool(request.POST.get("erp")), bool(request.POST.get("est_client"))
@@ -272,6 +288,17 @@ def compte_action(request, pk):
         Tache.objects.create(compte=c, type=request.POST.get("type", "appel"), titre=request.POST.get("titre") or f"Appeler {c.contact_principal() or c.nom}",
                              echeance=request.POST.get("echeance") or timezone.localdate() + timedelta(days=1), assignee=u, origine="Fiche")
         messages.success(request, "Tâche créée.")
+    elif a == "appel_resultat":
+        from datetime import date as _date
+        from .services import qualification
+        try:
+            rappel = _date.fromisoformat(request.POST["rappel"]) if request.POST.get("rappel") else None
+        except ValueError:
+            rappel = None
+        if request.POST.get("resultat") in qualification.RESULTATS:
+            messages.success(request, qualification.noter_appel(c, request.POST["resultat"], request.POST.get("texte", ""), rappel, u))
+        else:
+            messages.error(request, "Choisissez le résultat de l'appel.")
     elif a == "note":
         if request.POST.get("texte"):
             Activite.objects.create(compte=c, type=request.POST.get("type", "note"), texte=request.POST["texte"], utilisateur=u)
@@ -362,10 +389,12 @@ def import_detail(request, pk):
             if imp.type == "prospects":
                 r = imports.appliquer(imp, request.user)
                 messages.success(request, f"{r['crees']} prospects créés, {r['completes']} fiches existantes complétées.")
-                return redirect(reverse("prospection:prospects") + "?vue=tous")
+                return redirect("prospection:import_detail", pk=imp.pk)
             r = imports.appliquer_historique(imp)
             messages.success(request, f"{r['crees']} formations enregistrées" + (f", {len(r['rejets'])} lignes rejetées (date ou prestation illisible)." if r["rejets"] else "."))
             return redirect("prospection:historique")
+    if imp.applique_le and imp.type == "prospects":
+        return render(request, "prospection/import_detail.html", _ctx(request, imp=imp, suite=_suite_import(imp)))
     analyse = imports.analyser(imp) if imp.type == "prospects" else []
     cpt = {}
     for x in analyse:
@@ -378,6 +407,42 @@ def import_detail(request, pk):
         nb_completes=sum(1 for x in analyse if x["doublon_id"]), nb_verifier=cpt.get("À vérifier", 0),
         nb_opposes=cpt.get("Opposé", 0), nb_rejetes=cpt.get("Rejeté", 0),
     ))
+
+
+def _suite_import(imp: ImportFichier) -> dict:
+    """« Et maintenant ? » : ce qu'il reste à faire sur les fiches de cet import."""
+    from .services import qualification
+    comptes = list(imp.comptes.prefetch_related("contacts"))
+    par_statut = {}
+    for c in comptes:
+        par_statut[c.statut] = par_statut.get(c.statut, 0) + 1
+    a_traiter = [c for c in comptes if c.statut in qualification.STATUTS_A_TRAITER]
+    return {
+        "total": len(comptes), "par_statut": sorted(par_statut.items(), key=lambda x: -x[1]),
+        "a_traiter": len(a_traiter), "a_planifier": len(qualification.sans_tache(a_traiter)),
+        "avec_email": sum(1 for c in a_traiter if any(k.email for k in c.contacts_actifs())),
+        "pas_maintenant": par_statut.get("Pas maintenant", 0), "rapport": imp.rapport or {},
+        "fin_annulation": imp.applique_le + timedelta(days=30) if imp.applique_le else None,
+    }
+
+
+@login_required
+@require_POST
+def planifier_appels(request):
+    from .services import qualification
+    if request.POST.get("a_qualifier"):
+        comptes = Compte.objects.filter(statut__in=qualification.STATUTS_A_TRAITER)
+    elif request.POST.get("import", "").isdigit():
+        comptes = Compte.objects.filter(import_fichier_id=int(request.POST["import"]))
+    else:
+        comptes = Compte.objects.filter(pk__in=request.POST.getlist("compte"))
+    r = qualification.planifier_appels(comptes.prefetch_related("contacts", "signaux"), request.POST.get("par_jour", 10), request.user)
+    if r["crees"]:
+        messages.success(request, f"{r['crees']} appel{'s' if r['crees'] > 1 else ''} planifié{'s' if r['crees'] > 1 else ''} sur {r['jours']} jour{'s' if r['jours'] > 1 else ''} ouvré{'s' if r['jours'] > 1 else ''}, "
+                                  f"jusqu'au {r['fin']:%d/%m}. Ils s'affichent chaque jour dans Ma journée.")
+    else:
+        messages.warning(request, "Rien à planifier : ces fiches ont déjà une tâche ouverte ou ne sont plus à qualifier.")
+    return redirect(_retour_sur(request, reverse("prospection:journee")))
 
 
 @login_required

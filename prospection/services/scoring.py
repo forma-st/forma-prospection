@@ -91,7 +91,7 @@ def tarifs() -> dict:
 
 def explication(c: Compte, palier: str) -> str:
     seg = regles.SEGMENTS.get(c.segment, regles.SEGMENTS["autre"])["libelle"].lower()
-    parts = [f"{seg}, {c.effectif} salariés" + (f" sur {c.nb_etablissements} sites" if c.nb_etablissements > 1 else "")
+    parts = [f"{seg}, " + (f"{c.effectif} salariés" if c.effectif_connu else "effectif inconnu") + (f" sur {c.nb_etablissements} sites" if c.nb_etablissements > 1 else "")
              + (", site ICPE" if c.icpe else "") + (", ERP" if c.erp else "")]
     g = c.signal_principal()
     if g:

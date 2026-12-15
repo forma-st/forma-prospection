@@ -26,9 +26,11 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
   - fichiers CSV ou Excel, avec correspondance des colonnes ;
   - contrôle de chaque ligne (doublons, SIRET, opposition, e-mails personnels), annulable pendant 30 jours ;
   - fichiers d'établissements (EHPAD, foyers…) : adresse, standard (téléphone et boîte générique), segment, statut et historique des échanges, repris en note sur la fiche ;
+  - après l'import, « Et maintenant ? » : appels de qualification répartis sur les jours ouvrés (ils arrivent dans Ma journée), inscription en séquence de ceux qui ont un e-mail ;
+- **Suivi d'appel** sur la fiche : numéros cliquables, résultat en un clic (RDV, à rappeler, injoignable, pas maintenant…), rappel ou date de reprise créés automatiquement.
   - acheteurs publics de FORM'AO, si les deux outils sont reliés.
 - **Annuaire officiel des entreprises** : SIREN, NAF, effectif, établissements et IDCC, en un clic ou chaque matin.
-- **Séquences** (phase 2) : e-mails, appels et tâches LinkedIn enchaînés, avec arrêt automatique sur réponse, opposition, rebond ou RDV, et pause en cas d'absence. Quatre séquences sont livrées (ouverture de site, recrutement QSE, réactivation MAC SST, acheteur public).
+- **Séquences** (phase 2) : e-mails, appels et tâches LinkedIn enchaînés, avec arrêt automatique sur réponse, opposition, rebond ou RDV, et pause en cas d'absence. Sept séquences sont livrées : ouverture de site, recrutement QSE, réactivation MAC SST, acheteur public, reprise de contact (échanges passés), EHPAD et médico-social, appels seulement (contacts sans e-mail). La fiche conseille la bonne et choisit le contact qui a un e-mail.
 - **Messagerie** (phase 2) :
   - boîtes d'envoi SMTP et relève IMAP ;
   - file d'envoi avec validation, plafonds par boîte, plages horaires et jours ouvrés ;

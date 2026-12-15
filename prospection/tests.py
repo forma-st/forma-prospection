@@ -1066,3 +1066,87 @@ class Coordonnees(TestCase):
             r = self.client.post(f"/prospection/compte/{self.c.pk}/action/", {"action": "coordonnees"}, follow=True)
         self.assertContains(r, "Rien de nouveau")
         self.assertContains(r, "12 Rue Des Entrepots")
+
+
+class QualificationEtablissements(TestCase):
+    """Après l'import d'EHPAD : séquences adaptées, appels planifiés, suite d'appel, textes sans effectif inventé."""
+
+    def setUp(self):
+        self.u = User.objects.create_user("julie", password="x", is_staff=True, is_superuser=True)
+        self.client.force_login(self.u)
+        CSV = ImportsEtablissements.CSV
+        entetes, lignes = imports.lire_fichier("ehpad.csv", CSV.encode())
+        self.imp = ImportFichier.objects.create(nom_fichier="ehpad.csv", entetes=entetes, lignes=lignes, correspondance=imports.deviner_correspondance(entetes))
+        imports.appliquer(self.imp, self.u)
+        self.g = Compte.objects.get(nom="EHPAD Les Glycines")
+
+    def test_sequences_livrees(self):
+        from .models import Sequence
+        noms = set(Sequence.objects.values_list("nom", flat=True))
+        self.assertTrue({"Reprise de contact", "EHPAD et médico-social", "Appels seulement"} <= noms)
+        self.assertEqual(Sequence.objects.get(nom="Appels seulement").etapes.first().type, "appel")
+
+    def test_effectif_inconnu_non_cite(self):
+        self.assertFalse(self.g.effectif_connu)
+        m = redaction.generer(self.g, self.g.contacts.get(role="standard"), "email")
+        self.assertNotIn("effectif d'environ", m["texte"])
+        self.assertTrue(m["texte"].startswith("Bonjour,"))
+        self.assertIn("effectif à confirmer", redaction.brief(self.g))
+        self.assertIn("effectif inconnu", self.g.explication)
+
+    def test_conseil_et_destinataire(self):
+        from .models import Sequence
+        from .services import sequences as svc
+        seqs = list(Sequence.objects.filter(actif=True))
+        s, raison = svc.suggerer(self.g, seqs)
+        self.assertEqual(s.nom, "Reprise de contact")  # historique importé
+        k = svc.contact_pour(s, self.g)
+        self.assertEqual(k.email, "lesglycines.mussy@wanadoo.fr")  # le directeur n'a pas d'e-mail : boîte de l'établissement
+        objet, corps = svc.rediger_etape(s.etapes.first(), k)
+        self.assertTrue(corps.startswith("Bonjour,"))
+        self.assertIn("EHPAD Les Glycines", corps)
+        self.assertIn("ne plus recevoir", corps)
+        r = self.client.post("/prospection/sequences/inscrire/", {"sequence": s.pk, "compte": self.g.pk})
+        self.assertEqual(self.g.contacts.get(role="standard").inscriptions.count(), 1)
+
+    def test_planifier_appels_par_lots(self):
+        from .services import qualification
+        r = qualification.planifier_appels(Compte.objects.all(), 1, self.u, debut=date(2026, 12, 18))  # vendredi
+        self.assertEqual(r["crees"], 2)  # « Écarté » sauté ; « Nouveau » et « À qualifier » planifiés
+        jours = sorted(Tache.objects.values_list("echeance", flat=True))
+        self.assertEqual(jours, [date(2026, 12, 18), date(2026, 12, 21)])  # le week-end est sauté
+        self.assertEqual(qualification.planifier_appels(Compte.objects.all(), 10, self.u)["crees"], 0)  # pas de doublon
+
+    def test_noter_appel(self):
+        from .services import qualification
+        Tache.objects.create(compte=self.g, type="appel", titre="Qualifier", echeance=timezone.localdate())
+        msg = qualification.noter_appel(self.g, "injoignable", "messagerie pleine", utilisateur=self.u)
+        self.g.refresh_from_db()
+        self.assertEqual(self.g.statut, "À contacter")
+        self.assertIn("Rappel prévu", msg)
+        self.assertEqual(Tache.objects.filter(compte=self.g, faite_le__isnull=True).get().echeance, timezone.localdate() + timedelta(days=2))
+        qualification.noter_appel(self.g, "pas_maintenant", utilisateur=self.u)
+        self.g.refresh_from_db()
+        self.assertEqual((self.g.statut, self.g.date_reprise), ("Pas maintenant", timezone.localdate() + timedelta(days=180)))
+        r = self.client.post(f"/prospection/compte/{self.g.pk}/action/", {"action": "appel_resultat", "resultat": "rdv", "texte": "jeudi 10 h"})
+        self.g.refresh_from_db()
+        self.assertEqual(self.g.statut, "RDV fixé")
+        self.assertTrue(self.g.activites.filter(type="appel", texte__contains="jeudi 10 h").exists())
+
+    def test_ecrans(self):
+        r = self.client.get(f"/prospection/import/{self.imp.pk}/")
+        self.assertContains(r, "Et maintenant ?")
+        self.assertNotContains(r, "Contrôle des lignes")  # plus de faux « doublons » après l'import
+        r = self.client.post("/prospection/planifier-appels/", {"import": self.imp.pk, "par_jour": 5, "retour": f"/prospection/import/{self.imp.pk}/"})
+        self.assertRedirects(r, f"/prospection/import/{self.imp.pk}/", fetch_redirect_response=False)
+        self.assertEqual(Tache.objects.count(), 2)
+        self.assertContains(self.client.get(f"/prospection/import/{self.imp.pk}/"), "chaque fiche à qualifier a un appel prévu")
+        r = self.client.get(f"/prospection/prospects/?import={self.imp.pk}&vue=aqualifier")
+        self.assertContains(r, "Import : ehpad.csv")
+        self.assertNotContains(r, "EHPAD Le Parc")  # écarté
+        r = self.client.get(f"/prospection/compte/{self.g.pk}/")
+        self.assertContains(r, "Résultat de l'appel")
+        self.assertContains(r, 'href="tel:0325384110"')
+        self.assertContains(r, "Reprise de contact (conseillée)")
+        Tache.objects.all().delete()
+        self.assertContains(self.client.get("/prospection/"), "à qualifier sans appel prévu")

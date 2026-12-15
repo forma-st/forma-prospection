@@ -3,9 +3,10 @@
 {% block contenu %}
 <div class="top"><div class="t"><h1>Prospects</h1><div class="sub">{{ comptes|length }} résultat{{ comptes|length|pluralize }} · triés par score</div></div>
 <div class="row"><div class="seg-ctl"><a href="?{{ qs_sans_affichage }}" {% if affichage != 'colonnes' %}style="background:var(--accent);color:var(--accent-fg)"{% endif %}>Liste</a><a href="?{{ qs_sans_affichage }}&affichage=colonnes" {% if affichage == 'colonnes' %}style="background:var(--accent);color:var(--accent-fg)"{% endif %}>Colonnes</a></div><a class="btn sec" href="{% url 'prospection:import' %}">Importer</a><a class="btn" href="{% url 'prospection:compte_nouveau' %}">Nouveau prospect</a></div></div>
-<div class="views" role="group" aria-label="Vues enregistrées">{% for k, l in vues %}<a href="?vue={{ k }}{% if affichage %}&affichage={{ affichage }}{% endif %}" class="{% if vue == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
+<div class="views" role="group" aria-label="Vues enregistrées">{% for k, l in vues %}<a href="?vue={{ k }}{% if affichage %}&affichage={{ affichage }}{% endif %}{% if imp_filtre %}&import={{ imp_filtre.pk }}{% endif %}" class="{% if vue == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
+{% if imp_filtre %}<div class="filtre-actif"><span class="chip info">Import : {{ imp_filtre.nom_fichier }}</span><a href="?{{ qs_sans_import }}">Retirer ce filtre</a> · <a href="{% url 'prospection:import_detail' imp_filtre.pk %}">Étapes suivantes de cet import</a></div>{% endif %}
 <form class="card row" method="get">
-  <input type="hidden" name="vue" value="{{ vue }}">
+  <input type="hidden" name="vue" value="{{ vue }}">{% if imp_filtre %}<input type="hidden" name="import" value="{{ imp_filtre.pk }}">{% endif %}
   <input type="text" name="q" placeholder="Nom, ville, NAF, SIREN, contact…" value="{{ g.q|default:'' }}" style="flex:1;min-width:180px">
   <select name="palier"><option value="">Tous paliers</option>{% for p in "ABC" %}<option value="{{ p }}" {% if g.palier == p %}selected{% endif %}>Palier {{ p }}</option>{% endfor %}</select>
   <select name="segment"><option value="">Tous segments</option>{% for k, l in segments %}<option value="{{ k }}" {% if g.segment == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
@@ -22,7 +23,9 @@
 <form id="kb-form" method="post" hidden>{% csrf_token %}<input type="hidden" name="action" value="statut"><input type="hidden" name="statut"><input type="hidden" name="retour" value="{{ request.get_full_path }}"></form>
 {% else %}
 <form method="post" action="{% url 'prospection:inscrire' %}" id="selection">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}">
-<div class="confirm row between" id="barre-selection" hidden><span><b id="nb-sel">0</b> sélectionné(s)</span><div class="row"><select name="sequence">{% for s in sequences %}<option value="{{ s.pk }}">{{ s.nom }}</option>{% endfor %}</select><button class="btn sm">Inscrire en séquence</button></div></div>
+<div class="confirm row between sticky" id="barre-selection" hidden><span><b id="nb-sel">0</b> sélectionné(s)</span><div class="row">
+  <button class="btn sm sec" formaction="{% url 'prospection:planifier_appels' %}" title="Une tâche d'appel par fiche, 10 par jour ouvré">Planifier des appels</button>
+  <select name="sequence" aria-label="Séquence">{% for s in sequences %}<option value="{{ s.pk }}" title="{{ s.description }}">{{ s.nom }}</option>{% endfor %}</select><button class="btn sm">Inscrire en séquence</button></div></div>
 <div class="tw"><table><thead><tr><th><input type="checkbox" id="tout" aria-label="Tout sélectionner"></th><th>Prospect</th><th class="hide-m">Segment</th><th>Score</th><th>Signal principal</th><th class="hide-m">Contact</th><th>Statut</th></tr></thead><tbody>
 {% for c in comptes %}{% with g2=c.signal_principal k=c.contact_principal %}
 <tr class="click" data-href="{% url 'prospection:compte' c.pk %}?liste=1&{{ request.GET.urlencode }}"><td><input type="checkbox" name="compte" value="{{ c.pk }}" class="sel" aria-label="Sélectionner {{ c.nom }}"></td>

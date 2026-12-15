@@ -8,19 +8,14 @@
     <div class="seg-ctl">{% if precedent %}<a href="{% url 'prospection:compte' precedent %}" data-nav="k" title="Précédente (K)">‹</a>{% else %}<span>‹</span>{% endif %}<span>{{ position }} / {{ total }}</span>{% if suivant %}<a href="{% url 'prospection:compte' suivant %}" data-nav="j" title="Suivante (J)">›</a>{% else %}<span>›</span>{% endif %}</div></div>
 </div>
 
-<div class="card row between sticky">
+<div class="card sticky barre">
   <div class="row">{% jauge c.score c.palier %}<div><div class="row"><span class="tier {{ c.palier }}">{{ c.palier }}</span><b>Palier {{ c.palier }}</b></div><div class="small muted">{{ c.signaux.all|length }} signal{{ c.signaux.all|length|pluralize }} · {{ contacts|length }} contact{{ contacts|length|pluralize }}</div></div>
-    <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="row">{% csrf_token %}<input type="hidden" name="action" value="statut">
-      <select name="statut" aria-label="Statut" onchange="this.form.submit()">{% for s in statuts %}<option {% if s == c.statut %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></form></div>
-  <div class="row">
-    <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<button class="btn sm sec" name="action" value="sirene">Compléter depuis l'annuaire</button></form>
-    <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<button class="btn sm sec" name="action" value="coordonnees" title="Adresse, standard, e-mail générique, site web et dirigeants">Chercher les coordonnées</button></form>
-    <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="row">{% csrf_token %}<input type="hidden" name="action" value="tache">
-      <select name="type" aria-label="Type de tâche"><option value="appel">Appel</option><option value="email">E-mail</option>{% if linkedin_actif %}<option value="linkedin">LinkedIn</option>{% endif %}<option value="qualifier">Qualification</option></select>
-      <input type="date" name="echeance" aria-label="Échéance"><button class="btn sm sec">Créer une tâche</button></form>
-    {% if contact and sequences_dispo %}<form method="post" action="{% url 'prospection:inscrire' %}" class="row">{% csrf_token %}<input type="hidden" name="contact" value="{{ contact.pk }}"><input type="hidden" name="retour" value="{% url 'prospection:compte' c.pk %}">
-      <select name="sequence" aria-label="Séquence">{% for s in sequences_dispo %}<option value="{{ s.pk }}">{{ s.nom }}</option>{% endfor %}</select><button class="btn sm" {% if inscription_en_cours %}disabled title="Déjà dans une séquence"{% endif %}>Inscrire {{ contact.prenom|default:contact.nom }} en séquence</button></form>{% endif %}
-  </div>
+    <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<input type="hidden" name="action" value="statut">
+      <label class="f">Statut<select name="statut" onchange="this.form.submit()">{% for s in statuts %}<option {% if s == c.statut %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label></form>
+    {% if c.statut == "Pas maintenant" and c.date_reprise %}<span class="small muted">reprise le {{ c.date_reprise|date:"d/m/Y" }}</span>{% endif %}</div>
+  {% if sequences_dispo and not inscription_en_cours %}<form method="post" action="{% url 'prospection:inscrire' %}" class="seq">{% csrf_token %}<input type="hidden" name="compte" value="{{ c.pk }}"><input type="hidden" name="retour" value="{% url 'prospection:compte' c.pk %}">
+    <label class="f">Séquence{% if seq_conseil %} · conseillée : {{ seq_raison }}{% endif %}<select name="sequence">{% for s in sequences_dispo %}<option value="{{ s.pk }}" {% if s == seq_conseil %}selected{% endif %}>{{ s.nom }}{% if s == seq_conseil %} (conseillée){% endif %}</option>{% endfor %}</select></label>
+    <button class="btn">Inscrire en séquence</button></form>{% endif %}
 </div>
 {% if inscription_en_cours %}<div class="card row between small"><span>{{ inscription_en_cours.contact }} est dans la séquence <a href="{% url 'prospection:sequence' inscription_en_cours.sequence_id %}"><b>{{ inscription_en_cours.sequence.nom }}</b></a> · {{ inscription_en_cours.get_statut_display|lower }} · prochaine étape le {{ inscription_en_cours.prochaine_le|date:"d/m H:i" }}</span>
   <form method="post" action="{% url 'prospection:desinscrire' inscription_en_cours.pk %}">{% csrf_token %}<input type="hidden" name="retour" value="{% url 'prospection:compte' c.pk %}"><button class="btn sm ghost">Arrêter la séquence</button></form></div>{% endif %}
@@ -28,11 +23,26 @@
 
 <div class="grid g2">
 <div class="grid" style="gap:16px;align-content:start">
-  <div class="card"><h2>Pourquoi ce score</h2><p style="margin:0 0 10px">{{ c.explication }}</p>
-    <div class="row" style="flex-wrap:nowrap"><span style="width:120px" class="small">Adéquation <span class="muted">×{{ parametres.poids_adequation }}</span></span><div class="bar info"><i style="width:{{ c.score_adequation }}%"></i></div><b style="width:30px;text-align:right">{{ c.score_adequation }}</b></div>
-    <div class="row" style="flex-wrap:nowrap"><span style="width:120px" class="small">Intention <span class="muted">×{{ parametres.poids_intention }}</span></span><div class="bar warn"><i style="width:{{ c.score_intention }}%"></i></div><b style="width:30px;text-align:right">{{ c.score_intention }}</b></div>
-    <div class="row" style="flex-wrap:nowrap"><span style="width:120px" class="small">Accessibilité <span class="muted">×{{ parametres.poids_accessibilite }}</span></span><div class="bar ok"><i style="width:{{ c.score_accessibilite }}%"></i></div><b style="width:30px;text-align:right">{{ c.score_accessibilite }}</b></div>
-  </div>
+  <section class="card suivi" aria-labelledby="suivi-titre"><div class="row between"><h2 id="suivi-titre">Suivi</h2>
+    {% if taches_ouvertes %}<span class="small">{% for t in taches_ouvertes %}<span class="chip {% if t.retard > 0 %}bad{% elif t.retard == 0 %}warn{% endif %}">{{ t.get_type_display }} {% if t.retard == 0 %}aujourd'hui{% elif t.retard > 0 %}en retard de {{ t.retard }} j{% else %}le {{ t.echeance|date:"d/m" }}{% endif %}</span> {% endfor %}</span>{% endif %}</div>
+    {% with tels=c.contacts.all %}<div class="appeler">{% for x in tels %}{% if x.telephone and not x.oppose %}<a class="btn sm sec" href="tel:{{ x.telephone|cut:' ' }}">{% icone 'appel' %} {% if x.role == 'standard' %}Standard{% else %}{{ x.nom_complet }}{% endif %} · {{ x.telephone }}</a>{% endif %}{% endfor %}</div>{% endwith %}
+    <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="appel-form">{% csrf_token %}<input type="hidden" name="action" value="appel_resultat">
+      <fieldset class="choix"><legend>Résultat de l'appel</legend>{% for k, l in resultats_appel %}<label><input type="radio" name="resultat" value="{{ k }}" required><span>{{ l }}</span></label>{% endfor %}</fieldset>
+      <div class="row"><input type="text" name="texte" placeholder="Ce qui a été dit, le nom de l'interlocuteur…" aria-label="Compte rendu" style="flex:1;min-width:200px">
+        <label class="row small">Rappeler ou reprendre le <input type="date" name="rappel" aria-label="Date de rappel ou de reprise"></label><button class="btn">Noter l'appel</button></div>
+      <p class="small muted" style="margin:4px 0 0">Sans date : rappel à 7 jours (2 jours si injoignable), reprise à 6 mois pour « Pas maintenant ».</p>
+    </form>
+    <h3 class="sep">Historique</h3>
+    <div class="list">{% for a in c.activites.all|slice:":40" %}<div class="li{% if a.texte|slice:':18' == 'Historique importé' %} ancien{% endif %}"><span class="dot {% if a.type == 'statut' %}warn{% elif a.type == 'systeme' %}{% elif a.type == 'appel' %}ok{% else %}info{% endif %}"></span><div class="grow small"><b>{{ a.cree_le|date:"d/m/Y" }}</b> <span class="muted">{{ a.get_type_display }}{% if a.utilisateur %} · {{ a.utilisateur }}{% endif %}</span><br>{{ a.texte|linebreaksbr|truncatewords_html:80 }}</div></div>
+    {% empty %}<p class="small muted">Aucun échange pour l'instant.</p>{% endfor %}</div>
+    <details style="margin-top:8px"><summary>Ajouter une note ou planifier une autre tâche</summary>
+      <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="row" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="note">
+        <select name="type" aria-label="Type"><option value="note">Note</option><option value="email">E-mail</option></select>
+        <input type="text" name="texte" placeholder="Information utile…" style="flex:1;min-width:200px"><button class="btn sm sec">Ajouter</button></form>
+      <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="row" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="tache">
+        <select name="type" aria-label="Type de tâche"><option value="appel">Appel</option><option value="email">E-mail</option>{% if linkedin_actif %}<option value="linkedin">LinkedIn</option>{% endif %}<option value="qualifier">Qualification</option></select>
+        <input type="date" name="echeance" aria-label="Échéance"><button class="btn sm sec">Créer la tâche</button></form></details>
+  </section>
 
   <div class="card"><div class="row between"><h2>Rédaction assistée</h2><span class="small muted">{% if message.ia %}Rédigé par l'IA à partir de la fiche{% else %}Modèle intégré{% endif %}</span></div>
     <div class="tabs">{% for k, l in canaux %}<a href="?canal={{ k }}&ton={{ ton }}{% if contact %}&contact={{ contact.pk }}{% endif %}" class="{% if canal == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
@@ -81,18 +91,38 @@
   </div>
   {% endif %}
 
-  <div class="card"><h2>Brief du compte</h2><div class="out">{{ brief }}</div></div>
 
-  <div class="card"><h2>Historique</h2>
-    <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="row" style="margin-bottom:8px">{% csrf_token %}<input type="hidden" name="action" value="note">
-      <select name="type" aria-label="Type"><option value="note">Note</option><option value="appel">Appel</option><option value="email">E-mail</option></select>
-      <input type="text" name="texte" placeholder="Compte rendu, information utile…" style="flex:1;min-width:200px"><button class="btn sm sec">Ajouter</button></form>
-    <div class="list">{% for a in c.activites.all|slice:":40" %}<div class="li"><span class="dot {% if a.type == 'statut' %}warn{% elif a.type == 'systeme' %}{% else %}info{% endif %}"></span><div class="grow small"><b>{{ a.cree_le|date:"d/m/Y H:i" }}</b> · {{ a.get_type_display }} · {{ a.texte|linebreaksbr|truncatewords_html:60 }}{% if a.utilisateur %} <span class="muted">({{ a.utilisateur }})</span>{% endif %}</div></div>
-    {% empty %}<p class="small muted">Aucun historique.</p>{% endfor %}</div></div>
+  <div class="card"><h2>Pourquoi ce score</h2><p style="margin:0 0 10px">{{ c.explication }}</p>
+    <div class="row" style="flex-wrap:nowrap"><span style="width:120px" class="small">Adéquation <span class="muted">×{{ parametres.poids_adequation }}</span></span><div class="bar info"><i style="width:{{ c.score_adequation }}%"></i></div><b style="width:30px;text-align:right">{{ c.score_adequation }}</b></div>
+    <div class="row" style="flex-wrap:nowrap"><span style="width:120px" class="small">Intention <span class="muted">×{{ parametres.poids_intention }}</span></span><div class="bar warn"><i style="width:{{ c.score_intention }}%"></i></div><b style="width:30px;text-align:right">{{ c.score_intention }}</b></div>
+    <div class="row" style="flex-wrap:nowrap"><span style="width:120px" class="small">Accessibilité <span class="muted">×{{ parametres.poids_accessibilite }}</span></span><div class="bar ok"><i style="width:{{ c.score_accessibilite }}%"></i></div><b style="width:30px;text-align:right">{{ c.score_accessibilite }}</b></div>
+  </div>
+
+
+  <div class="card"><h2>Brief du compte</h2><div class="out">{{ brief }}</div></div>
 </div>
 
 <div class="grid" style="gap:16px;align-content:start">
+  <div class="card"><h2>Contacts</h2><div class="list">
+    {% for x in c.contacts.all %}<div class="li"><div class="grow small"><b>{{ x.nom_complet }}</b>{% if x.fonction %} · {{ x.fonction }}{% endif %} <span class="chip">{{ x.get_role_display }}</span>{% if x.oppose %} <span class="chip bad">opposé</span>{% endif %}<br>
+      {% if x.email %}{{ x.email }} <span class="chip {% if x.statut_email == 'verifie' %}ok{% elif x.statut_email == 'probable' %}warn{% endif %}">{{ x.get_statut_email_display|lower }}</span>{% else %}<span class="muted">e-mail inconnu</span>{% endif %}{% if x.telephone %}<br><a href="tel:{{ x.telephone|cut:' ' }}" class="tel">{{ x.telephone }}</a>{% endif %}{% if x.linkedin_url %}<br><a href="{{ x.linkedin_url }}" target="_blank" rel="noopener">Profil LinkedIn</a>{% endif %}{% if x.informe_le %}<br><span class="muted">informé (RGPD) le {{ x.informe_le|date:"d/m/Y" }}</span>{% endif %}</div>
+      <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<input type="hidden" name="action" value="contact_supprimer"><input type="hidden" name="contact_id" value="{{ x.pk }}"><button class="btn sm ghost" title="Supprimer le contact">×</button></form></div>
+    {% empty %}<p class="small muted">Aucun contact.</p>{% endfor %}</div>
+    <div class="row" style="margin:8px 0 4px">
+      <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<button class="btn sm ghost" name="action" value="coordonnees" title="Adresse, standard, e-mail générique, site web et dirigeants">Chercher les coordonnées</button></form>
+      <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<button class="btn sm ghost" name="action" value="sirene" title="SIREN, NAF, effectif, établissements">Compléter depuis l'annuaire</button></form></div>
+    <details {% if not c.contacts.all %}open{% endif %}><summary>Ajouter un contact</summary>
+      <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="grid" style="gap:6px;margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="contact">
+        <div class="row"><input type="text" name="prenom" placeholder="Prénom" style="flex:1;min-width:100px"><input type="text" name="nom" placeholder="Nom" required style="flex:1;min-width:100px"></div>
+        <div class="row"><input type="text" name="fonction" placeholder="Fonction" style="flex:1;min-width:120px"><select name="role">{% for k, l in roles %}<option value="{{ k }}" {% if k == 'decideur' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="row"><input type="email" name="email" placeholder="E-mail professionnel" style="flex:1;min-width:160px"><select name="statut_email">{% for k, l in statuts_email %}<option value="{{ k }}" {% if k == 'probable' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="row"><input type="text" name="telephone" placeholder="Téléphone" style="flex:1"><input type="url" name="linkedin_url" placeholder="Profil LinkedIn (facultatif)" style="flex:1"></div>
+        <button class="btn sm sec" style="justify-self:start">Ajouter</button></form></details>
+  </div>
+
+
   <div class="card"><h2>Besoin estimé</h2>
+    {% if not c.effectif_connu %}<p class="small" style="margin:0 0 8px;color:var(--warn)">Effectif inconnu : chiffres calculés sur {{ c.effectif }} salariés par défaut. Demandez-le à l'appel, puis corrigez-le dans Identité.</p>{% endif %}
     <dl class="kv"><dt>SST recommandés</dt><dd><b>{{ b.sst }}</b> ({{ b.part_sst }} % de l'effectif) · {{ b.sessions_sst }} session{{ b.sessions_sst|pluralize }}{% if b.ecart_sst is not None %} · <b>écart {{ b.ecart_sst }}</b>{% endif %}</dd>
     <dt>Manutention</dt><dd>{{ b.manutention }} salariés exposés · {{ b.sessions_gp }} session{{ b.sessions_gp|pluralize }}</dd>
     <dt>Évacuation</dt><dd>{{ b.exercices }} exercices par an (2 par site){% if c.icpe %} · ICPE{% endif %}</dd>
@@ -100,6 +130,20 @@
     <dt>Financement</dt><dd>{{ c.opco|default:"OPCO ?" }}{% if b.opco_finance %} · <span class="chip ok">finançable &lt; 50 sal.</span>{% endif %}</dd></dl>
     <p class="small muted" style="margin:8px 0 0">INRS 10 à 15 %, R4224-15, R4227-39, R4541-8. Tarifs {% if b.tarifs.source == "catalogue" %}du catalogue{% else %}d'exemple (à remplacer dans Catalogue et profil){% endif %}, pour estimer le potentiel uniquement.</p>
   </div>
+
+
+  <div class="card"><h2>Guide de découverte</h2><p class="small muted" style="margin-top:0">À remplir pendant l'appel : l'écart de SST à former se recalcule.</p>
+    <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="grid" style="gap:6px">{% csrf_token %}<input type="hidden" name="action" value="decouverte">
+      <label class="f">SST déjà formés<input type="number" name="sst" min="0" value="{{ c.decouverte.sst|default:'' }}"></label>
+      <label class="f">Dernier exercice d'évacuation<select name="exercice">
+        <option {% if c.decouverte.exercice == "inconnu" %}selected{% endif %}>inconnu</option><option {% if c.decouverte.exercice == "moins de 6 mois" %}selected{% endif %}>moins de 6 mois</option><option {% if c.decouverte.exercice == "6 à 12 mois" %}selected{% endif %}>6 à 12 mois</option><option {% if c.decouverte.exercice == "plus d'un an" %}selected{% endif %}>plus d'un an</option><option {% if c.decouverte.exercice == "jamais" %}selected{% endif %}>jamais</option></select></label>
+      <label class="f">Qui décide ?<input type="text" name="decideur" value="{{ c.decouverte.decideur|default:'' }}"></label>
+      <label class="f">Prestataire actuel<input type="text" name="prestataire" value="{{ c.decouverte.prestataire|default:'' }}"></label>
+      <label class="f">Financement<input type="text" name="financement" value="{{ c.decouverte.financement|default:'' }}" placeholder="OPCO, budget interne, marché public…"></label>
+      <label class="f">Échéance du projet<input type="text" name="echeance" value="{{ c.decouverte.echeance|default:'' }}" placeholder="ce trimestre, dans 3 à 6 mois…"></label>
+      <button class="btn sm sec" style="justify-self:start">Enregistrer</button></form>
+  </div>
+
 
   <div class="card"><h2>Signaux</h2><div class="list">
     {% for s in c.signaux.all %}{% if s.actif %}<div class="li"><span class="dot info"></span><div class="grow small"><b>{{ s.type|signal_libelle }}</b> · il y a {{ s.age_jours }} j<br>{{ s.texte }}<br><span class="muted">{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.source }}</a>{% else %}{{ s.source }}{% endif %} · {{ s.date_signal|date:"d/m/Y" }}</span></div>
@@ -113,31 +157,6 @@
         <input type="url" name="url" placeholder="Lien vers la source (facultatif)"><button class="btn sm sec" style="justify-self:start">Ajouter</button></form></details>
   </div>
 
-  <div class="card"><h2>Contacts</h2><div class="list">
-    {% for x in c.contacts.all %}<div class="li"><div class="grow small"><b>{{ x.nom_complet }}</b>{% if x.fonction %} · {{ x.fonction }}{% endif %} <span class="chip">{{ x.get_role_display }}</span>{% if x.oppose %} <span class="chip bad">opposé</span>{% endif %}<br>
-      {% if x.email %}{{ x.email }} <span class="chip {% if x.statut_email == 'verifie' %}ok{% elif x.statut_email == 'probable' %}warn{% endif %}">{{ x.get_statut_email_display|lower }}</span>{% else %}<span class="muted">e-mail inconnu</span>{% endif %}{% if x.telephone %}<br>{{ x.telephone }}{% endif %}{% if x.linkedin_url %}<br><a href="{{ x.linkedin_url }}" target="_blank" rel="noopener">Profil LinkedIn</a>{% endif %}{% if x.informe_le %}<br><span class="muted">informé (RGPD) le {{ x.informe_le|date:"d/m/Y" }}</span>{% endif %}</div>
-      <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<input type="hidden" name="action" value="contact_supprimer"><input type="hidden" name="contact_id" value="{{ x.pk }}"><button class="btn sm ghost" title="Supprimer le contact">×</button></form></div>
-    {% empty %}<p class="small muted">Aucun contact.</p>{% endfor %}</div>
-    <details {% if not c.contacts.all %}open{% endif %}><summary>Ajouter un contact</summary>
-      <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="grid" style="gap:6px;margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="contact">
-        <div class="row"><input type="text" name="prenom" placeholder="Prénom" style="flex:1;min-width:100px"><input type="text" name="nom" placeholder="Nom" required style="flex:1;min-width:100px"></div>
-        <div class="row"><input type="text" name="fonction" placeholder="Fonction" style="flex:1;min-width:120px"><select name="role">{% for k, l in roles %}<option value="{{ k }}" {% if k == 'decideur' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="row"><input type="email" name="email" placeholder="E-mail professionnel" style="flex:1;min-width:160px"><select name="statut_email">{% for k, l in statuts_email %}<option value="{{ k }}" {% if k == 'probable' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
-        <div class="row"><input type="text" name="telephone" placeholder="Téléphone" style="flex:1"><input type="url" name="linkedin_url" placeholder="Profil LinkedIn (facultatif)" style="flex:1"></div>
-        <button class="btn sm sec" style="justify-self:start">Ajouter</button></form></details>
-  </div>
-
-  <div class="card"><h2>Guide de découverte</h2><p class="small muted" style="margin-top:0">À remplir pendant l'appel : l'écart de SST à former se recalcule.</p>
-    <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="grid" style="gap:6px">{% csrf_token %}<input type="hidden" name="action" value="decouverte">
-      <label class="f">SST déjà formés<input type="number" name="sst" min="0" value="{{ c.decouverte.sst|default:'' }}"></label>
-      <label class="f">Dernier exercice d'évacuation<select name="exercice">
-        <option {% if c.decouverte.exercice == "inconnu" %}selected{% endif %}>inconnu</option><option {% if c.decouverte.exercice == "moins de 6 mois" %}selected{% endif %}>moins de 6 mois</option><option {% if c.decouverte.exercice == "6 à 12 mois" %}selected{% endif %}>6 à 12 mois</option><option {% if c.decouverte.exercice == "plus d'un an" %}selected{% endif %}>plus d'un an</option><option {% if c.decouverte.exercice == "jamais" %}selected{% endif %}>jamais</option></select></label>
-      <label class="f">Qui décide ?<input type="text" name="decideur" value="{{ c.decouverte.decideur|default:'' }}"></label>
-      <label class="f">Prestataire actuel<input type="text" name="prestataire" value="{{ c.decouverte.prestataire|default:'' }}"></label>
-      <label class="f">Financement<input type="text" name="financement" value="{{ c.decouverte.financement|default:'' }}" placeholder="OPCO, budget interne, marché public…"></label>
-      <label class="f">Échéance du projet<input type="text" name="echeance" value="{{ c.decouverte.echeance|default:'' }}" placeholder="ce trimestre, dans 3 à 6 mois…"></label>
-      <button class="btn sm sec" style="justify-self:start">Enregistrer</button></form>
-  </div>
 
   <div class="card"><h2>Identité</h2>
     <form method="post" action="{% url 'prospection:compte_action' c.pk %}" class="grid" style="gap:6px">{% csrf_token %}<input type="hidden" name="action" value="modifier">

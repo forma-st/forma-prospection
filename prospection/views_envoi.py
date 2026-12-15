@@ -98,7 +98,7 @@ def inscrire(request):
     s = get_object_or_404(Sequence, pk=request.POST.get("sequence"), actif=True)
     ids = request.POST.getlist("contact") or []
     comptes = request.POST.getlist("compte") or []
-    contacts = list(Contact.objects.filter(pk__in=ids)) + [c.contact_principal() for c in Compte.objects.filter(pk__in=comptes) if c.contact_principal()]
+    contacts = list(Contact.objects.filter(pk__in=ids)) + [k for k in (svc_seq.contact_pour(s, c) for c in Compte.objects.filter(pk__in=comptes)) if k]
     ok, refus = 0, []
     for k in contacts:
         try:

@@ -14,10 +14,15 @@
         {% if a.tache_id %}<form method="post" action="{% url 'prospection:journee_action' %}">{% csrf_token %}<input type="hidden" name="cle" value="{{ a.cle }}"><button class="btn sm ghost" name="quoi" value="fait">Fait</button></form>{% endif %}
         <form method="post" action="{% url 'prospection:journee_action' %}">{% csrf_token %}<input type="hidden" name="cle" value="{{ a.cle }}"><button class="btn sm ghost" name="quoi" value="demain" title="Reporter à demain">Demain</button></form>
       </div></div>
-    {% empty %}<p class="muted">Tout est à jour. Importez un fichier ou ajoutez des signaux pour alimenter la liste.</p>{% endfor %}
+    {% empty %}<p class="muted">Rien d'urgent aujourd'hui.{% if sans_appel %} Planifiez les appels de qualification ci-contre pour remplir vos prochaines journées.{% else %} Importez un fichier ou lancez une recherche automatique pour alimenter la liste.{% endif %}</p>{% endfor %}
     {% if reste %}<p class="small muted">{{ reste }} autres actions dans <a href="{% url 'prospection:taches' %}">Tâches</a>.</p>{% endif %}
   </div>
   <div class="grid" style="gap:16px;align-content:start">
+    {% if sans_appel %}<div class="card nudge"><h2>{{ sans_appel }} fiche{{ sans_appel|pluralize }} à qualifier sans appel prévu</h2>
+      <p class="small" style="margin:6px 0 10px">Elles n'apparaîtront pas ici tant qu'aucun appel n'est planifié. L'outil peut les répartir sur les jours ouvrés, meilleurs scores d'abord.</p>
+      <form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="a_qualifier" value="1"><input type="hidden" name="retour" value="{% url 'prospection:journee' %}">
+        <label class="row small"><input type="number" name="par_jour" value="10" min="1" max="50" style="width:64px" aria-label="Appels par jour"> par jour</label><button class="btn sm">Planifier les appels</button>
+        <a class="small" href="{% url 'prospection:prospects' %}?vue=aqualifier">Voir la liste</a></form></div>{% endif %}
     <div class="card"><div class="row between"><h2>Objectif du jour</h2><b>{{ faites }} / {{ objectif }}</b></div><div class="prog" style="margin-top:8px"><i style="width:{{ pct }}%"></i></div>
       <p class="small muted" style="margin:8px 0 0">{{ nb_actifs }} prospects actifs, dont {{ nb_a }} en palier A.</p></div>
     <div class="card"><h2>Cette nuit, la recherche automatique a…</h2>
