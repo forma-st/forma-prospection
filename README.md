@@ -25,6 +25,7 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
 - **Import** :
   - fichiers CSV ou Excel, avec correspondance des colonnes ;
   - contrôle de chaque ligne (doublons, SIRET, opposition, e-mails personnels), annulable pendant 30 jours ;
+  - fichiers d'établissements (EHPAD, foyers…) : adresse, standard (téléphone et boîte générique), segment, statut et historique des échanges, repris en note sur la fiche ;
   - acheteurs publics de FORM'AO, si les deux outils sont reliés.
 - **Annuaire officiel des entreprises** : SIREN, NAF, effectif, établissements et IDCC, en un clic ou chaque matin.
 - **Séquences** (phase 2) : e-mails, appels et tâches LinkedIn enchaînés, avec arrêt automatique sur réponse, opposition, rebond ou RDV, et pause en cas d'absence. Quatre séquences sont livrées (ouverture de site, recrutement QSE, réactivation MAC SST, acheteur public).

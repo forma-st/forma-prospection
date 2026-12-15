@@ -117,6 +117,44 @@ class Imports(TestCase):
         self.assertTrue(Compte.objects.filter(nom="Logistique du Vexin").exists())
 
 
+class ImportsEtablissements(TestCase):
+    """Fichiers d'établissements (EHPAD…) : adresse, standard, segment, statut et historique des échanges."""
+    CSV = ("Raison sociale;Adresse;Code postal;Ville;Téléphone standard;E-mail générique;Nom du contact;Fonction;E-mail;Segment;Statut;Remarques\n"
+           "EHPAD Les Glycines;6 rue Gambetta;10250;Mussy-sur-Seine;03 25 38 41 10;lesglycines.mussy@wanadoo.fr;M. Rollin;Directeur;;Santé et médico-social;À qualifier;2022 : rappeler en septembre.\n"
+           "EHPAD Le Parc;24 faubourg Saint-Martin;10400;Pont-sur-Seine;03 25 21 80 10;direction@parcfleuri.example;Mme Van Rechem;;;sante;Écarté;Ne pas recontacter.\n"
+           "Résidence Bloquée;1 rue X;89000;Auxerre;03 86 00 00 00;bloque@orange.fr;;;;sante;Opposé;\n")
+
+    def _importer(self):
+        entetes, lignes = imports.lire_fichier("ehpad.csv", self.CSV.encode())
+        corr = imports.deviner_correspondance(entetes)
+        self.assertEqual(corr, ["nom", "adresse", "code_postal", "ville", "tel_standard", "email_standard", "contact", "fonction", "email",
+                                "segment", "statut", "remarques"])
+        imp = ImportFichier.objects.create(nom_fichier="ehpad.csv", entetes=entetes, lignes=lignes, correspondance=corr)
+        return imports.appliquer(imp)
+
+    def test_champs_etablissement(self):
+        rgpd.enregistrer_opposition("bloque@orange.fr")
+        self.assertEqual(self._importer()["crees"], 3)
+        g = Compte.objects.get(nom="EHPAD Les Glycines")
+        self.assertEqual((g.adresse, g.segment, g.statut), ("6 rue Gambetta", "sante", "À qualifier"))
+        std = g.contacts.get(role="standard")
+        self.assertEqual((std.telephone, std.email), ("03 25 38 41 10", "lesglycines.mussy@wanadoo.fr"))  # boîte générique gardée
+        self.assertTrue(g.contacts.filter(prenom="", nom="Rollin", fonction="Directeur").exists())
+        self.assertIn("rappeler en septembre", g.activites.get(type="note").texte)
+        self.assertEqual(Compte.objects.get(nom="EHPAD Le Parc").statut, "Écarté")
+        self.assertTrue(Contact.objects.filter(prenom="", nom="Van Rechem").exists())
+        b = Compte.objects.get(nom="Résidence Bloquée")
+        self.assertEqual(b.statut, "Nouveau")  # « Opposé » ne s'importe pas : seule la liste d'opposition fait foi
+        self.assertEqual(b.contacts.get(role="standard").email, "")  # adresse opposée écartée
+
+    def test_doublon_complete_sans_ecraser(self):
+        Compte.objects.create(nom="EHPAD Les Glycines", code_postal="10250", adresse="")
+        self._importer()
+        g = Compte.objects.get(nom="EHPAD Les Glycines")
+        self.assertEqual(g.adresse, "6 rue Gambetta")
+        self.assertEqual(Compte.objects.filter(nom="EHPAD Les Glycines").count(), 1)
+
+
 class Redaction(TestCase):
     def test_tous_les_canaux(self):
         c = vexin()

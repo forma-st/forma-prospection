@@ -19,8 +19,16 @@ CHAMPS_PROSPECTS = {
     "": "— ignorer —", "nom": "Raison sociale", "siret": "SIRET / SIREN", "code_postal": "Code postal", "ville": "Ville",
     "naf": "Code NAF", "effectif": "Effectif", "contact": "Nom du contact", "prenom": "Prénom du contact",
     "fonction": "Fonction", "email": "E-mail", "telephone": "Téléphone", "site_web": "Site web", "linkedin": "LinkedIn",
+    "adresse": "Adresse", "tel_standard": "Téléphone du standard", "email_standard": "E-mail générique (accueil, direction…)",
+    "segment": "Segment", "statut": "Statut", "remarques": "Remarques / historique des échanges",
 }
 SYNONYMES = {
+    "tel_standard": r"standard.*t[ée]l|t[ée]l.*(standard|accueil|g[ée]n[ée]ral)",
+    "email_standard": r"mail.*(standard|g[ée]n[ée]rique|accueil)|(standard|g[ée]n[ée]rique).*mail",
+    "remarques": r"remarque|commentaire|historique|suivi|[ée]changes",
+    "segment": r"segment|secteur",
+    "statut": r"^statut",
+    "adresse": r"^adresse(?!.*mail)|^rue|^voie",
     "nom": r"raison|soci[ée]t[ée]|entreprise|company|denomination",
     "siret": r"siret|siren",
     "code_postal": r"code.?postal|^cp$|zip",
@@ -28,7 +36,7 @@ SYNONYMES = {
     "naf": r"naf|ape",
     "effectif": r"effectif|salari|employ",
     "prenom": r"pr[ée]nom|first",
-    "contact": r"^contact|nom.?contact|interlocuteur|^nom$|last",
+    "contact": r"^contact|nom.{0,4}contact|interlocuteur|^nom$|last",
     "fonction": r"fonction|poste|titre|job",
     "email": r"mail",
     "telephone": r"t[ée]l|phone|portable",
@@ -164,6 +172,9 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
         valide = luhn(siret)
         if x["doublon_id"]:
             c = Compte.objects.get(pk=x["doublon_id"])
+            if o.get("adresse") and not c.adresse:
+                c.adresse = o["adresse"][:255]
+                c.save(update_fields=["adresse"])
             completes += 1
         else:
             nom = o.get("nom", "")
@@ -172,17 +183,24 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
             naf = o.get("naf", "").replace(" ", "")
             if re.fullmatch(r"\d{4}[A-Z]", naf):
                 naf = naf[:2] + "." + naf[2:]
+            segment = _segment(o.get("segment", "")) or regles.segment_depuis_naf(naf)
+            statut = o.get("statut", "").strip()
+            if statut not in regles.STATUTS or statut in ("Opposé", "Client"):
+                statut = "À qualifier" if x["etat"] == "À vérifier" else "Nouveau"
             c = Compte(
-                nom=nom, siret=siret if valide and len(siret) == 14 else "", siren=siret[:9] if valide else "",
-                code_postal=o.get("code_postal", "")[:5], ville=o.get("ville", ""), naf=naf, segment=regles.segment_depuis_naf(naf),
+                nom=nom, adresse=o.get("adresse", "")[:255], siret=siret if valide and len(siret) == 14 else "", siren=siret[:9] if valide else "",
+                code_postal=o.get("code_postal", "")[:5], ville=o.get("ville", ""), naf=naf, segment=segment,
                 effectif=_entier(o.get("effectif", ""), 20) or 20, site_web=o.get("site_web", "") if o.get("site_web", "").startswith("http") else "",
-                statut="À qualifier" if x["etat"] == "À vérifier" else "Nouveau", source=f"Import {imp.nom_fichier}", import_fichier=imp,
+                statut=statut, source=f"Import {imp.nom_fichier}", import_fichier=imp,
             )
             c.save()
             crees += 1
             Activite.objects.create(compte=c, type="systeme", texte=f"Créé par l'import « {imp.nom_fichier} ».", utilisateur=utilisateur)
         nom_contact, prenom = o.get("contact", "").strip(), o.get("prenom", "").strip()
-        if nom_contact and not prenom and " " in nom_contact:
+        civilite = re.match(r"(?i)(m\.?|mr\.?|mme\.?|mlle\.?|monsieur|madame|mademoiselle)\s+", nom_contact)
+        if civilite:  # « Mme Van Rechem » : tout ce qui suit la civilité est le nom
+            nom_contact = nom_contact[civilite.end():].strip()
+        elif nom_contact and not prenom and " " in nom_contact:
             prenom, nom_contact = nom_contact.split(" ", 1)
         if nom_contact or prenom:
             email = o.get("email", "").lower()
@@ -197,6 +215,10 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
                     email="" if perso else email, statut_email="probable" if email and not perso else "absent",
                     telephone=o.get("telephone", ""), linkedin_url=o.get("linkedin", "") if o.get("linkedin", "").startswith("http") else "",
                 )
+        _standard(c, o.get("tel_standard", ""), o.get("email_standard", ""))
+        if o.get("remarques", "").strip():
+            Activite.objects.create(compte=c, type="note", utilisateur=utilisateur,
+                                    texte=f"Historique importé (« {imp.nom_fichier} ») : {o['remarques'].strip()}")
         recalculer(c)
     imp.applique_le = timezone.now()
     imp.rapport = {"crees": crees, "completes": completes, "lignes": len(res),
@@ -213,6 +235,31 @@ def annuler(imp: ImportFichier) -> int:
     imp.annule_le = timezone.now()
     imp.save(update_fields=["annule_le"])
     return n
+
+
+def _segment(v: str) -> str:
+    """Accepte la clé (« sante ») ou le libellé (« Santé et médico-social »)."""
+    from .texte import normaliser
+    v = normaliser(v or "").strip()
+    for cle, d in regles.SEGMENTS.items():
+        if v and (v == cle or v == normaliser(d["libelle"]) or v == normaliser(d["libelle"]).split(" ")[0]):
+            return cle
+    return ""
+
+
+def _standard(c: Compte, tel: str, email: str) -> None:
+    """Standard de l'établissement : une boîte générique sur un webmail (ehpad.x@orange.fr) est gardée, car elle n'est pas nominative."""
+    tel, email = tel.strip(), email.strip().lower()
+    if email and (not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", email) or est_oppose(email)):
+        email = ""
+    if not (tel or email):
+        return
+    std = c.contacts.filter(role="standard").first() or Contact(compte=c, nom="Standard", fonction="Accueil", role="standard")
+    if tel and not std.telephone:
+        std.telephone = tel[:30]
+    if email and not std.email:
+        std.email, std.statut_email = email, "probable"
+    std.save()
 
 
 def _date(v: str) -> date | None:

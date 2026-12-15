@@ -102,6 +102,7 @@ Chaque action est journalisée (qui, quoi, quand, avant/après). Double authenti
 - **Rapprochement SIRENE** automatique pour chaque ligne sans SIREN (recherche par nom + commune) avec un indice de confiance ; en dessous de 80 %, la ligne passe en « à vérifier ».
 - **Contrôles** : SIREN valide (clé de Luhn), entreprise fermée, procédure collective, présence sur la liste d'opposition, adresse e-mail personnelle (gmail, orange…) signalée.
 - **Provenance** conservée pour chaque champ (source, date, fichier) : indispensable pour l'information RGPD et pour mesurer le rendement de chaque source.
+- **Fichiers d'établissements** (suivis de prospection existants) : colonnes reconnues en plus pour l'adresse, le standard (téléphone et e-mail générique, gardé même sur un webmail car il n'est pas nominatif), le segment, le statut (« Opposé » et « Client » ne s'importent pas) et les remarques, versées en note « Historique importé » sur la fiche. La civilité (M., Mme…) est retirée du nom du contact.
 - Rapport d'import : nouveaux, mis à jour, doublons, rejetés (avec motif), opposés. Annulation possible d'un import complet pendant 30 jours.
 
 #### 3.1.3 LinkedIn : cadre retenu
