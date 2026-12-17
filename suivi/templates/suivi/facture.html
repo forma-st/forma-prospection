@@ -13,11 +13,12 @@
     <label class="f" style="margin-top:8px">Texte (modifiable avant de copier)<textarea rows="16" id="texte">{{ texte }}</textarea></label>
     <div class="row" style="margin-top:10px">
       <button type="button" class="btn sec" data-copier>Copier le texte</button>
-      {% if niveau <= 2 and contact.email %}<a class="btn ghost" id="mailto" href="mailto:{{ contact.email }}">Ouvrir dans ma messagerie ({{ contact.email }})</a>{% endif %}
+      {% if niveau == 2 and pennylane and contact.telephone %}<a class="btn ghost" href="tel:{{ contact.telephone }}">Appeler le {{ contact.telephone }}</a>{% endif %}
+      {% if contact.email and niveau == 1 or contact.email and niveau == 2 and not pennylane %}<a class="btn ghost" id="mailto" href="mailto:{{ contact.email }}">Ouvrir dans ma messagerie ({{ contact.email }})</a>{% endif %}
       <span class="small muted" role="status" id="copie"></span></div>
     <form method="post" class="row faite-f">{% csrf_token %}<input type="hidden" name="niveau" value="{{ niveau }}">
       <input type="text" name="note" maxlength="300" placeholder="Note facultative : « promet un virement vendredi »" aria-label="Note">
-      <button class="btn">Noter comme faite</button></form>
+      <button class="btn">Noter comme fait</button></form>
   </section>
   <div class="grid" style="align-content:start">
     <section class="card"><h2>Facture</h2><dl class="kv">

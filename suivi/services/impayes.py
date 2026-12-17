@@ -15,7 +15,7 @@ from django.utils import timezone
 from prospection.models import Activite
 
 from .. import regles
-from ..models import Facture, Relance
+from ..models import Facture, Relance, ReglagesSuivi
 from .affaires import en_euros, nom
 
 
@@ -26,14 +26,21 @@ class Impaye:
     fait: int  # dernier niveau de relance fait (0 = aucune)
     derniere: Relance | None
     a_faire: int | None  # niveau dû maintenant, s'il n'est pas déjà fait
+    pennylane: bool = False
 
     @property
     def libelle_a_faire(self) -> str:
-        return regles.LIBELLES_PALIER.get(self.a_faire, "")
+        return regles.libelle_palier(self.a_faire, self.pennylane)
 
 
-def niveau_du(retard: int) -> int:
-    return max([n for n, j, _, _ in regles.PALIERS_RELANCE if retard >= j], default=0)
+def pennylane() -> bool:
+    return ReglagesSuivi.actuels().relances_pennylane
+
+
+def niveau_du(retard: int, par_pennylane: bool = False) -> int:
+    """Niveau atteint par le retard ; J+7 ne revient pas à l'équipe si Pennylane envoie les courriels."""
+    n = max([n for n, j, _, _ in regles.PALIERS_RELANCE if retard >= j], default=0)
+    return 0 if par_pennylane and n == 1 else n
 
 
 def ouvertes():
@@ -41,15 +48,15 @@ def ouvertes():
 
 
 def liste(jour: date | None = None, seulement_retard: bool = True) -> list[Impaye]:
-    jour = jour or timezone.localdate()
+    jour, pl = jour or timezone.localdate(), pennylane()
     qs = ouvertes().select_related("compte").annotate(fait=Max("relances__niveau"))
     if seulement_retard:
         qs = qs.filter(echeance__lt=jour)
     sortie = []
     for f in qs:
         retard, fait = (jour - f.echeance).days, f.fait or 0
-        du = niveau_du(retard)
-        sortie.append(Impaye(f, retard, fait, f.relances.first() if fait else None, du if du > fait else None))
+        du = niveau_du(retard, pl)
+        sortie.append(Impaye(f, retard, fait, f.relances.first() if fait else None, du if du > fait else None, pl))
     return sorted(sortie, key=lambda x: (x.a_faire is None, -(x.a_faire or 0), -float(x.facture.reste_du)))
 
 
@@ -76,6 +83,14 @@ def brouillon(f: Facture, niveau: int, utilisateur=None, jour: date | None = Non
                 f"Le solde de {reste} ne nous est pas encore parvenu.\n\nIl s'agit peut-être d'un simple oubli : "
                 f"pourriez-vous vérifier de votre côté ? Si le règlement est en cours, merci de ne pas tenir compte de ce message.\n\n"
                 f"Nous restons à votre disposition pour toute question.\n\nBien cordialement,\n{signe}")
+    if niveau == 2 and pennylane():
+        return (f"Appel : facture {f.numero}",
+                f"Appel de relance : {f.client_nom}\n\n{ref.capitalize()}, échue le {f.echeance:%d/%m/%Y}, reste impayée "
+                f"({reste}, {retard} jours de retard). Pennylane a déjà envoyé les relances par courriel.\n\n"
+                f"À dire :\n- rappeler la facture et le montant ;\n- demander si elle a bien été reçue et validée, "
+                f"et s'il manque un document (bon de commande, attestation, feuille d'émargement) ;\n"
+                f"- obtenir une date de paiement et le nom de la personne qui s'en occupe.\n\n"
+                f"Notez la réponse ci-dessous en marquant l'appel comme fait.")
     if niveau == 2:
         return (f"Facture {f.numero} : second rappel",
                 f"Madame, Monsieur,\n\nMalgré notre premier rappel, {ref}, échue le {f.echeance:%d/%m/%Y}, reste impayée "
@@ -116,6 +131,6 @@ def marquer_faite(f: Facture, niveau: int, utilisateur=None, note: str = "") -> 
     r = Relance.objects.create(facture=f, niveau=niveau, par=utilisateur, note=note.strip()[:300])
     if f.compte_id:
         Activite.objects.create(compte=f.compte, type="note", utilisateur=utilisateur,
-                                texte=f"Impayé : {regles.LIBELLES_PALIER[niveau].lower()} faite pour la facture {f.numero} "
-                                      f"({en_euros(f.reste_du)}).{' ' + r.note if r.note else ''}")
+                                texte=f"Impayé, facture {f.numero} ({en_euros(f.reste_du)}) : {regles.libelle_palier(niveau, pennylane()).lower()}, c'est fait."
+                                      f"{' ' + r.note if r.note else ''}")
     return r

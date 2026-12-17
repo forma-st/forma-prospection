@@ -14,7 +14,7 @@ from prospection.services.imports import lire_fichier
 from prospection.views import _ctx, _retour_sur
 
 from . import regles
-from .models import Affaire, Budget, ChargeFixe, Facture, ImportFactures, Solde
+from .models import Affaire, Budget, ChargeFixe, Facture, ImportFactures, ReglagesSuivi, Solde
 from .services import activite, affaires, factures, impayes
 from .services import chiffres as chiffres_service
 from .services import pilotage as pilotage_service
@@ -176,7 +176,7 @@ def impayes_liste(request):
     tout = request.GET.get("vue") == "tout"
     return render(request, "suivi/impayes.html", _ctx(
         request, lignes=impayes.liste(j, seulement_retard=not tout), tout=tout, totaux=impayes.totaux(j),
-        paliers=regles.PALIERS_RELANCE, maj=factures.derniere_mise_a_jour(),
+        paliers=regles.paliers(impayes.pennylane()), pennylane=impayes.pennylane(), maj=factures.derniere_mise_a_jour(),
     ))
 
 
@@ -188,17 +188,19 @@ def facture(request, pk):
         niveau = _entier(request.POST.get("niveau"), 0, 0, 4)
         if niveau:
             impayes.marquer_faite(f, niveau, request.user, request.POST.get("note", ""))
-            messages.success(request, f"{regles.LIBELLES_PALIER[niveau]} notée. Elle apparaît dans le fil de la fiche client.")
+            messages.success(request, f"« {regles.libelle_palier(niveau, impayes.pennylane())} » noté comme fait. C'est dans le fil de la fiche client.")
         return redirect(_retour_sur(request, reverse("suivi:impayes")))
     retard = (j - f.echeance).days if f.reste_du > 0 else 0
     fait = max([r.niveau for r in f.relances.all()], default=0)
-    du = impayes.niveau_du(retard)
-    niveau = _entier(request.GET.get("niveau"), max(1, min(4, du if du > fait else fait + 1)), 1, 4)
+    pl = impayes.pennylane()
+    du = impayes.niveau_du(retard, pl)
+    propose = du if du > fait else fait + 1
+    niveau = _entier(request.GET.get("niveau"), max(2 if pl else 1, min(4, propose)), 1, 4)
     objet, texte = impayes.brouillon(f, niveau, request.user, j)
     contact = f.compte.contact_principal() if f.compte_id else None
     return render(request, "suivi/facture.html", _ctx(
         request, f=f, retard=retard, fait=fait, du=du, niveau=niveau, objet=objet, texte=texte, contact=contact,
-        paliers=regles.PALIERS_RELANCE, relances=f.relances.select_related("par"),
+        paliers=regles.paliers(pl), pennylane=pl, relances=f.relances.select_related("par"),
     ))
 
 
@@ -274,6 +276,11 @@ def reglages(request):
         elif quoi == "suppr_charge":
             ChargeFixe.objects.filter(pk=request.POST.get("pk")).delete()
             messages.success(request, "Charge supprimée.")
+        elif quoi == "relances":
+            r = ReglagesSuivi.actuels()
+            r.relances_pennylane = request.POST.get("pennylane") == "1"
+            r.save()
+            messages.success(request, "Réglage des relances enregistré.")
         elif quoi == "solde" and request.POST.get("montant", "").strip():
             Solde.objects.create(montant=affaires.montant(request.POST["montant"]), au=_date(request.POST.get("au", "")) or j, par=request.user)
             messages.success(request, "Solde enregistré. La trésorerie estimée repart de ce montant.")
@@ -285,5 +292,5 @@ def reglages(request):
     return render(request, "suivi/reglages.html", _ctx(
         request, annee=annee, grille=grille, mois_courts=chiffres_service.MOIS_COURTS, charges=ChargeFixe.objects.all(),
         total_charges=sum((c.montant for c in ChargeFixe.objects.all()), Decimal("0")), solde=Solde.objects.first(), aujourd_hui=j,
-        n1=sum(chiffres_service.facture_par_mois(annee - 1), Decimal("0")),
+        n1=sum(chiffres_service.facture_par_mois(annee - 1), Decimal("0")), pennylane=impayes.pennylane(),
     ))

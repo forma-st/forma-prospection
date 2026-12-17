@@ -30,12 +30,13 @@ class Decision:
 def a_decider(jour: date | None = None, treso: dict | None = None) -> list[Decision]:
     jour = jour or timezone.localdate()
     d: list[Decision] = []
+    pl = impayes.pennylane()
     par_niveau: dict[int, list] = {}
     for x in impayes.liste(jour):
         if x.a_faire:
             par_niveau.setdefault(x.a_faire, []).append(x)
     for niveau, xs in par_niveau.items():
-        lib, grav = regles.LIBELLES_PALIER[niveau], "bad" if niveau >= 3 else "warn"
+        lib, grav = regles.libelle_palier(niveau, pl), "bad" if niveau >= 3 else "warn"
         total = sum(float(x.facture.reste_du) for x in xs)
         if len(xs) == 1:
             f = xs[0].facture

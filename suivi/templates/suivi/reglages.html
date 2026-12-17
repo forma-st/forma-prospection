@@ -25,6 +25,13 @@
   </section>
 </div>
 
+<section class="card" id="relances" aria-labelledby="t-rel"><h2 id="t-rel">Relances d'impayés</h2>
+  <form method="post" class="row">{% csrf_token %}<input type="hidden" name="quoi" value="relances"><input type="hidden" name="annee" value="{{ annee }}">
+    <label class="row" style="gap:8px;flex:1;min-width:260px"><input type="checkbox" name="pennylane" value="1" {% if pennylane %}checked{% endif %}>
+      <span><b>Pennylane envoie les relances par courriel</b><br><span class="small muted">L'outil ne propose plus le courriel de J+7 ; à J+15, il propose un appel. La mise en demeure (J+30) et le recouvrement (J+90) restent ici.</span></span></label>
+    <button class="btn sm sec">Enregistrer</button></form>
+</section>
+
 <section class="card" id="budget" aria-labelledby="t-bud">
   <div class="row between"><h2 id="t-bud">Budget de facturation {{ annee }}, HT</h2>
     <nav class="seg-f" aria-label="Année"><a href="?annee={{ annee|add:-1 }}#budget">{{ annee|add:-1 }}</a><a aria-current="true" href="?annee={{ annee }}#budget">{{ annee }}</a><a href="?annee={{ annee|add:1 }}#budget">{{ annee|add:1 }}</a></nav></div>

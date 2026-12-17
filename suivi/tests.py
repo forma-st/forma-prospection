@@ -175,7 +175,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 from django.core.management import call_command  # noqa: E402
 
 from . import regles  # noqa: E402
-from .models import Budget, ChargeFixe, Facture, ImportFactures, Relance, Solde  # noqa: E402
+from .models import Budget, ChargeFixe, Facture, ImportFactures, ReglagesSuivi, Relance, Solde  # noqa: E402
 from .services import chiffres, factures, impayes, pilotage, tresorerie  # noqa: E402
 
 
@@ -243,17 +243,29 @@ class ImpayesTests(Base):
         self.assertRedirects(r, "/suivi/impayes/", fetch_redirect_response=False)
         self.assertIsNone(impayes.liste(j)[0].a_faire)
         self.assertEqual(Relance.objects.get().par, self.m)
-        self.assertTrue(Activite.objects.filter(compte=self.c, texte__contains="mise en demeure faite pour la facture F-10").exists())
+        self.assertTrue(Activite.objects.filter(compte=self.c, texte__contains="facture F-10 (1\u202f200 €) : mise en demeure").exists())
         self.assertEqual(impayes.liste(j + timedelta(days=50))[0].a_faire, 4)
 
     def test_a_decider_regroupe_les_relances(self):
         j = timezone.localdate()
         for n in range(3):
             _facture(f"F-6{n}", j - timedelta(days=150), "1000", echeance=j - timedelta(days=100))
-        _facture("F-69", j - timedelta(days=40), "500", echeance=j - timedelta(days=10))
+        _facture("F-69", j - timedelta(days=40), "500", echeance=j - timedelta(days=20))
         titres = [d.titre for d in pilotage.a_decider(j)]
         self.assertIn("Recouvrement : 3 factures, 3\u202f600 €", titres)
-        self.assertIn("Relance courtoise : Résidence Les Charmilles", titres)
+        self.assertIn("Appel de relance : Résidence Les Charmilles", titres)
+
+    def test_relances_par_pennylane(self):
+        j = timezone.localdate()
+        f = _facture("F-70", j - timedelta(days=40), "500", echeance=j - timedelta(days=10))
+        self.assertIsNone(impayes.liste(j)[0].a_faire)  # J+7 : Pennylane s'en charge
+        Facture.objects.filter(pk=f.pk).update(echeance=j - timedelta(days=16))
+        self.assertEqual(impayes.liste(j)[0].libelle_a_faire, "Appel de relance")
+        r = self.client.get(f"/suivi/facture/{f.pk}/")
+        self.assertContains(r, "Pennylane a déjà envoyé les relances par courriel")
+        self.client.post("/suivi/reglages/", {"quoi": "relances"})  # case décochée
+        self.assertFalse(ReglagesSuivi.actuels().relances_pennylane)
+        self.assertEqual(impayes.liste(j)[0].libelle_a_faire, "Relance ferme et appel")
 
     def test_textes_prive_et_public(self):
         j = timezone.localdate()
@@ -270,6 +282,7 @@ class ImpayesTests(Base):
         self.assertEqual(regles.delai_paiement("Transports Morel"), 30)
 
     def test_ecrans(self):
+        ReglagesSuivi.objects.create(pk=1, relances_pennylane=False)
         j = timezone.localdate()
         f = _facture("F-13", j - timedelta(days=30), "500", echeance=j - timedelta(days=10), compte=self.c)
         self.assertContains(self.client.get("/suivi/impayes/"), "Préparer : relance courtoise")

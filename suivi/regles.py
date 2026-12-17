@@ -53,6 +53,21 @@ PALIERS_RELANCE = [
 JOURS_PALIER = {n: j for n, j, _, _ in PALIERS_RELANCE}
 LIBELLES_PALIER = {n: lib for n, _, lib, _ in PALIERS_RELANCE}
 
+# Quand Pennylane envoie déjà les relances par courriel : J+7 lui revient, J+15 devient un appel.
+PALIERS_AVEC_PENNYLANE = {
+    1: ("Relance courtoise", "courriel envoyé par Pennylane"),
+    2: ("Appel de relance", "téléphone, après les courriels de Pennylane"),
+}
+
+
+def paliers(pennylane: bool) -> list[tuple[int, int, str, str]]:
+    return [(n, j, *PALIERS_AVEC_PENNYLANE[n]) if pennylane and n in PALIERS_AVEC_PENNYLANE else (n, j, lib, canal)
+            for n, j, lib, canal in PALIERS_RELANCE]
+
+
+def libelle_palier(n: int, pennylane: bool) -> str:
+    return {x[0]: x[2] for x in paliers(pennylane)}.get(n, "")
+
 # Délai de paiement appliqué quand l'export ne donne pas l'échéance.
 DELAI_PRIVE = 30
 DELAI_PUBLIC = 30

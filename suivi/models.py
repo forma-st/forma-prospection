@@ -154,3 +154,15 @@ class Solde(models.Model):
 
     class Meta:
         ordering = ["-au", "-pk"]
+
+
+class ReglagesSuivi(models.Model):
+    """Réglages du suivi commercial (un seul enregistrement)."""
+
+    relances_pennylane = models.BooleanField(
+        "Pennylane envoie les relances par courriel", default=True,
+        help_text="Si coché, l'outil ne propose pas le courriel de J+7 et remplace celui de J+15 par un appel.")
+
+    @classmethod
+    def actuels(cls) -> "ReglagesSuivi":
+        return cls.objects.get_or_create(pk=1)[0]
