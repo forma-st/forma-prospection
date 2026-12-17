@@ -4,7 +4,7 @@
 <div class="top"><div class="t"><h1>{{ c.nom }}</h1>
   <div class="sub">{{ c.ville|default:"Ville ?" }}{% if c.departement %} ({{ c.departement }}){% endif %} · SIREN {{ c.siren|default:"à rapprocher" }} · NAF {{ c.naf|default:"?" }} · {{ c.segment|segment_libelle }} · source : {{ c.source|default:"saisie" }}</div>
   {% if c.adresse or c.site_web %}<div class="sub">{% if c.adresse %}{{ c.adresse }}{% endif %}{% if c.adresse and c.site_web %} · {% endif %}{% if c.site_web %}<a href="{{ c.site_web }}" target="_blank" rel="noopener">{{ c.site_web }}</a>{% endif %}</div>{% endif %}</div>
-  <div class="row"><a class="btn ghost" href="{% url 'prospection:prospects' %}">← Liste</a>
+  <div class="row"><a class="btn ghost" href="{% url 'prospection:prospects' %}">← Liste</a><a class="btn sec" href="{% url 'agenda:agenda' %}?compte={{ c.pk }}">Planifier un RDV</a>
     <div class="seg-ctl">{% if precedent %}<a href="{% url 'prospection:compte' precedent %}" data-nav="k" title="Précédente (K)">‹</a>{% else %}<span>‹</span>{% endif %}<span>{{ position }} / {{ total }}</span>{% if suivant %}<a href="{% url 'prospection:compte' suivant %}" data-nav="j" title="Suivante (J)">›</a>{% else %}<span>›</span>{% endif %}</div></div>
 </div>
 

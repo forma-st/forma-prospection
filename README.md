@@ -17,6 +17,13 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
   - **Guide de vente** : découverte BEBEDC (aussi remplie dans chaque affaire), réponses aux objections (aussi dans Ma journée), techniques de négociation, SONCAS et CAP, journée type ;
   - **Équipe** : appels notés, RDV, devis, opportunités apportées et montant signé par personne, fil d'activité de la semaine ou du mois, affaires à surveiller ;
   - un accès par personne, avec les mêmes droits : `bash deploy/ajouter_utilisateur.sh steven Steven`.
+- **Agenda** (module `agenda/`) : remplace Google ou Outlook pour le travail commercial.
+  - vues jour, semaine (week-end affiché seulement s'il s'y passe quelque chose) et mois ; mon agenda, celui d'un collègue ou toute l'équipe ;
+  - clic sur un créneau libre pour créer, glisser pour déplacer, bord bas pour la durée ; répétition (jours ouvrés, chaque semaine), modification d'une seule occurrence ;
+  - « Planifier un RDV » depuis une fiche ou une affaire : titre, lieu et liens pré-remplis, note ajoutée au fil de la fiche ;
+  - tâches du jour affichées en haut de chaque jour, agenda du jour dans Ma journée, créneaux d'appels de la journée type en un clic ;
+  - abonnement personnel (.ics, avec rappels) pour l'iPhone et le Mac via Tailscale, invitation .ics à joindre à un e-mail, import d'un export Outlook ou Google (réimportable sans doublon) ;
+  - les événements personnels d'un collègue apparaissent « Occupé ».
 - **Prospects et fiche** :
   - score sur 100 (adéquation, intention, accessibilité) et palier A / B / C, avec l'explication en une phrase ;
   - besoin estimé : SST à former, manutention, exercices d'évacuation, potentiel ;
@@ -80,7 +87,7 @@ DJANGO_DEBUG=1 .venv/bin/python manage.py migrate && DJANGO_DEBUG=1 .venv/bin/py
 ```
 
 ```bash
-.venv/bin/python manage.py test prospection
+.venv/bin/python manage.py test prospection suivi agenda
 ```
 
 | Commande | Rôle |
@@ -123,6 +130,7 @@ prospection/
     formao.py           lien facultatif avec FORM'AO
   management/commands/  prospection_quotidienne, charger_demo_prospection
 suivi/                  suivi commercial (lot 1) : réutilise Compte, Activite, Tache de prospection
+agenda/                 agenda de l'équipe : vues, glisser-déposer, abonnement .ics, import Outlook / Google
   models.py             Affaire (devis seulement référencé)
   regles.py             étapes, probabilités, motifs de perte
   services/

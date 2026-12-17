@@ -16,6 +16,7 @@
     {% with n=request.resolver_match.url_name %}
     <div class="grp">Au quotidien</div>
     <a href="{% url 'prospection:journee' %}" class="{% if n == 'journee' %}on{% endif %}"><span class="lbl">{% icone 'journee' %}<span>Ma journée</span></span></a>
+    <a href="{% url 'agenda:agenda' %}" class="{% if n == 'agenda' %}on{% endif %}"><span class="lbl">{% icone 'agenda' %}<span>Agenda</span></span></a>
     <a href="{% url 'prospection:prospects' %}" class="{% if n == 'prospects' or n == 'compte' or n == 'compte_nouveau' %}on{% endif %}"><span class="lbl">{% icone 'prospects' %}<span>Prospects</span></span></a>
     <a href="{% url 'prospection:taches' %}" class="{% if n == 'taches' %}on{% endif %}"><span class="lbl">{% icone 'taches' %}<span>Tâches</span></span>{% if nb_taches %}<span class="badge">{{ nb_taches }}</span>{% endif %}</a>
     <a href="{% url 'prospection:reponses' %}" class="{% if n == 'reponses' %}on{% endif %}"><span class="lbl">{% icone 'reponses' %}<span>Réponses</span></span>{% if nb_reponses %}<span class="badge">{{ nb_reponses }}</span>{% endif %}</a>

@@ -535,6 +535,18 @@ Validé le 17/12/2026 (proposition et maquettes cliquables). Module séparé de 
 
 Tables ajoutées : `ObjectionEntendue` (clé, compte, qui, quand) ; `Affaire.decouverte` (JSON, rubriques BEBEDC) ; `Affaire` (compte, intitulé, montant, étape, probabilité, signature prévue, responsable (vide = à attribuer), apporteur, prochaine tâche, devis : numéro, date, montant ; motif de perte, dates d'étape et de clôture). ; lot 2 : `Facture` (numéro, client, SIREN, fiche, libellé, activité, date, échéance, HT, TTC, reste dû, statut, public), `Relance` (facture, niveau, date, auteur, note), `ImportFactures`, `Budget` (année, mois, activité, montant), `ChargeFixe` (libellé, montant, jour), `Solde` (montant, date).
 
+### 3.21 Agenda (module `agenda/`) — v1.0
+
+Objectif : remplacer Google Agenda ou Outlook pour le travail commercial de l'équipe. Hors périmètre : planning et charge des formateurs (Planif ST).
+
+- **Vues** : jour, semaine, mois ; mon agenda, celui d'un collègue, toute l'équipe (initiales sur chaque événement). Plage 7 h – 20 h, élargie si besoin ; ligne de l'heure actuelle ; week-end masqué s'il est vide.
+- **Types** : rendez-vous client (couleur de la marque), appel, créneau de travail (hachuré), réunion interne, personnel (« Occupé » pour les autres, modifiable par son seul auteur), autre.
+- **Saisie** : clic sur un créneau libre, bouton « Nouvel événement » ou touche N ; glisser-déposer au quart d'heure ; durée par le bord bas ; répétition chaque jour ouvré ou chaque semaine, avec date de fin, suppression ou modification d'une seule occurrence ; rappel ; collègues présents.
+- **Liens** : « Planifier un RDV » depuis la fiche et l'affaire (pré-remplissage, note dans le fil) ; tâches à échéance affichées sur le jour ; agenda du jour dans Ma journée ; vue jour « À préparer » avec la découverte de l'affaire.
+- **Échanges** : abonnement .ics personnel par adresse secrète (renouvelable), avec rappels, lu par Calendrier sur iPhone et Mac via Tailscale (Google Agenda et Outlook en ligne ne peuvent pas joindre l'outil) ; invitation .ics par événement ; import d'un export .ics Outlook ou Google, réimportable sans doublon (UID), répétitions complexes ramenées à leur première date.
+
+Tables : `Evenement` (titre, type, début, fin, toute la journée, lieu, notes, compte, affaire, propriétaire, participants, rappel, répétition, fin de répétition, exceptions, UID, importé) ; `JetonAgenda` (utilisateur, jeton).
+
 ---
 
 ## 4. Exigences non fonctionnelles

@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "prospection",
     "suivi",
+    "agenda",
 ]
 
 MIDDLEWARE = [

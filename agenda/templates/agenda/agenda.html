@@ -1,0 +1,129 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags static %}
+{% block titre %}Agenda{% endblock %}
+{% block contenu %}
+{% url 'agenda:agenda' as ici %}
+<div class="top agenda-top"><div class="t"><div class="sub">Agenda{% if personne and personne != user %} de {{ personne.get_full_name|default:personne.username }}{% elif qui == 'equipe' %} de l'équipe{% endif %}</div>
+  <h1>{{ titre }}</h1></div>
+  <div class="row agenda-actions">
+    <nav class="seg-f" aria-label="Période"><a href="{% avec date=precedent|date:'Y-m-d' %}" title="Précédent (←)" aria-label="Période précédente">‹</a><a href="{% avec date=aujourdhui|date:'Y-m-d' %}" title="Aujourd'hui (T)">Aujourd'hui</a><a href="{% avec date=suivant|date:'Y-m-d' %}" title="Suivant (→)" aria-label="Période suivante">›</a></nav>
+    <nav class="seg-f" aria-label="Affichage">{% for k, l in vues %}<a href="{% avec vue=k %}" {% if vue == k %}aria-current="true"{% endif %}>{{ l }}</a>{% endfor %}</nav>
+    <form method="get" class="qui-f"><input type="hidden" name="vue" value="{{ vue }}"><input type="hidden" name="date" value="{{ ref|date:'Y-m-d' }}">
+      <label class="sr" for="qui">Agenda affiché</label><select id="qui" name="qui" onchange="this.form.submit()">
+        <option value="moi" {% if qui == 'moi' %}selected{% endif %}>Mon agenda</option><option value="equipe" {% if qui == 'equipe' %}selected{% endif %}>Toute l'équipe</option>
+        {% for u in personnes %}{% if u != user %}<option value="{{ u.pk }}" {% if qui == u.pk|stringformat:'s' %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endif %}{% endfor %}</select></form>
+    <button type="button" class="btn" data-nouveau title="Nouvel événement (N)">Nouvel événement</button>
+  </div></div>
+
+{% if vue == 'mois' %}
+<div class="cal-mois" role="grid" aria-label="{{ titre }}">
+  <div class="cm-tete" role="row">{% for j in semaines.0 %}<span role="columnheader">{{ j.date|date:"D" }}</span>{% endfor %}</div>
+  {% for s in semaines %}<div class="cm-sem" role="row">{% for j in s %}
+    <div class="cm-j{% if j.date.month != ref.month %} hors{% endif %}{% if j.aujourdhui %} auj{% endif %}" role="gridcell" data-jour="{{ j.date|date:'Y-m-d' }}">
+      <a class="cm-n" href="{% avec vue='jour' date=j.date|date:'Y-m-d' %}" aria-label="{{ j.date|date:'l j F' }}">{{ j.date.day }}</a>
+      {% for o in j.journee %}<button type="button" class="cm-ev evt-{{ o.ev.type }} jr" data-cle="{{ o.cle }}">{% if o.masque %}Occupé{% else %}{{ o.ev.titre }}{% endif %}</button>{% endfor %}
+      {% for o in j.horaires|slice:":3" %}<button type="button" class="cm-ev evt-{{ o.ev.type }}{% if o.masque %} evt-perso{% endif %}" data-cle="{{ o.cle }}"><span class="h">{{ o.debut|time:"H:i" }}</span> {% if o.masque %}Occupé{% else %}{{ o.ev.titre }}{% endif %}</button>{% endfor %}
+      {% if j.horaires|length > 3 %}<a class="cm-plus small" href="{% avec vue='jour' date=j.date|date:'Y-m-d' %}">{{ j.horaires|length|add:-3 }} de plus</a>{% endif %}
+      {% if j.taches %}<span class="cm-taches small muted">{{ j.taches|length }} tâche{{ j.taches|length|pluralize }}</span>{% endif %}
+    </div>{% endfor %}</div>{% endfor %}
+</div>
+{% else %}
+<div class="{% if vue == 'jour' %}grid g2 agenda-jour{% endif %}">
+<div class="cal card" style="--cols:{{ jours|length }};--nbh:{{ heures|length }}" data-h0="{{ h0 }}" data-h1="{{ h1 }}">
+  <div class="cal-tete" aria-hidden="{% if vue == 'jour' %}true{% else %}false{% endif %}">
+    <span class="coin"></span>
+    {% for j in jours %}<a class="jt{% if j.aujourdhui %} auj{% endif %}{% if j.date.weekday >= 5 %} we{% endif %}" href="{% avec vue='jour' date=j.date|date:'Y-m-d' %}"><span class="jn">{{ j.date|date:"D" }}</span><span class="jd">{{ j.date.day }}</span></a>{% endfor %}
+  </div>
+  <div class="cal-journee">
+    <span class="coin small muted">Journée</span>
+    {% for j in jours %}<div class="cj" data-jour="{{ j.date|date:'Y-m-d' }}">
+      {% for o in j.journee %}<button type="button" class="ev-j evt-{{ o.ev.type }}{% if o.masque %} evt-perso{% endif %}" data-cle="{{ o.cle }}">{% if o.masque %}Occupé{% else %}{{ o.ev.titre }}{% endif %}</button>{% endfor %}
+      {% for t in j.taches|slice:":2" %}<a class="tache-j" href="{% if t.compte_id %}{% url 'prospection:compte' t.compte_id %}{% else %}{% url 'prospection:taches' %}{% endif %}" title="Tâche : {{ t.titre }}"><span class="case" aria-hidden="true"></span>{{ t.titre }}</a>{% endfor %}
+      {% if j.taches|length > 2 %}<a class="tache-j plus" href="{% url 'prospection:taches' %}">{{ j.taches|length|add:-2 }} autre{{ j.taches|length|add:-2|pluralize }} tâche{{ j.taches|length|add:-2|pluralize }}</a>{% endif %}
+    </div>{% endfor %}
+  </div>
+  <div class="cal-corps">
+    <div class="heures" aria-hidden="true">{% for h in heures %}<span>{{ h }} h</span>{% endfor %}</div>
+    {% for j in jours %}<div class="col{% if j.aujourdhui %} auj{% endif %}{% if j.date.weekday >= 5 %} we{% endif %}" data-jour="{{ j.date|date:'Y-m-d' }}" aria-label="{{ j.date|date:'l j F' }}">
+      {% for o in j.horaires %}<button type="button" class="ev evt-{{ o.ev.type }}{% if o.masque %} evt-perso masque{% endif %}{% if o.hauteur < 5 %} court{% endif %}" data-cle="{{ o.cle }}"
+        style="top:{{ o.haut|stringformat:'.3f' }}%;height:{{ o.hauteur|stringformat:'.3f' }}%;--col:{{ o.col }};--nb:{{ o.nb_cols }}">
+        <span class="h">{{ o.debut|time:"H:i" }}{% if o.hauteur >= 5 %} – {{ o.fin|time:"H:i" }}{% endif %}</span>
+        <span class="ti">{% if o.masque %}Occupé{% else %}{{ o.ev.titre }}{% endif %}</span>
+        {% if not o.masque and o.hauteur >= 7 %}{% if o.ev.compte %}<span class="li">{{ o.ev.compte.nom }}</span>{% elif o.ev.lieu %}<span class="li">{{ o.ev.lieu }}</span>{% endif %}{% endif %}
+        {% if qui == 'equipe' %}{% initiales o.ev.utilisateur %}{% endif %}
+        {% if o.ev.repetition %}<span class="sr">(se répète)</span>{% endif %}
+        {% if not o.masque %}<span class="poignee" aria-hidden="true"></span>{% endif %}
+      </button>{% endfor %}
+    </div>{% endfor %}
+  </div>
+</div>
+{% if vue == 'jour' %}
+<aside class="grid" style="gap:16px;align-content:start">
+  <section class="card" aria-labelledby="t-prep"><h2 id="t-prep">À préparer</h2>
+    {% for j in jours %}{% for o in j.horaires %}{% if o.ev.type == 'rdv' and not o.masque %}<div class="prep"><b>{{ o.debut|time:"H:i" }} · {{ o.ev.titre }}</b>
+      <div class="small">{% if o.ev.compte %}<a href="{% url 'prospection:compte' o.ev.compte_id %}">Fiche {{ o.ev.compte.nom }}</a>{% endif %}{% if o.ev.affaire %} · <a href="{% url 'suivi:affaire' o.ev.affaire_id %}#decouverte">Découverte de l'affaire</a>{% endif %}
+        {% if not o.ev.compte and not o.ev.affaire %}<span class="muted">Aucune fiche liée.</span>{% endif %}</div></div>{% endif %}{% endfor %}{% endfor %}
+    <p class="small muted" style="margin:8px 0 0">Avant un rendez-vous : relisez la découverte et préparez deux questions. <a href="{% url 'suivi:guide' %}?onglet=decouvrir">Questions de découverte</a></p></section>
+  {% for j in jours %}{% if j.taches %}<section class="card" aria-labelledby="t-tj"><h2 id="t-tj">Tâches du jour</h2><ul class="fil">{% for t in j.taches %}<li><span class="chip">{{ t.get_type_display }}</span><span class="txt">{% if t.compte_id %}<a href="{% url 'prospection:compte' t.compte_id %}">{{ t.titre }}</a>{% else %}{{ t.titre }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}{% endfor %}
+</aside>
+{% endif %}
+</div>
+{% endif %}
+
+<p class="small muted agenda-aide">Cliquez sur un créneau libre pour ajouter un événement. Glissez un événement pour le déplacer, tirez son bord bas pour changer sa durée. Raccourcis : <kbd>N</kbd> nouveau, <kbd>T</kbd> aujourd'hui, <kbd>←</kbd> <kbd>→</kbd> période.</p>
+
+<details class="card plier" id="abonnement">
+  <summary><h2>Sur votre téléphone, import depuis Outlook ou Google</h2></summary>
+  <div class="grid g2e" style="margin-top:12px">
+    <section aria-labelledby="t-abo"><h3 id="t-abo">Voir l'agenda sur l'iPhone ou le Mac</h3>
+      <div class="row"><label class="sr" for="flux-url">Adresse d'abonnement</label><input id="flux-url" type="text" readonly value="{{ flux_url }}" class="flux-url"><button type="button" class="btn sm sec" data-copier="flux-url">Copier</button></div>
+      <ol class="small etapes-abo"><li>iPhone : Réglages, Calendrier, Comptes, Ajouter un compte, Autre, « Ajouter un calendrier avec abonnement », puis collez l'adresse.</li>
+        <li>Mac : application Calendrier, Fichier, « Nouvel abonnement à un calendrier ».</li></ol>
+      <p class="small muted">Lecture seule, avec les rappels. Le téléphone doit être connecté à Tailscale pour joindre l'outil. Google Agenda et Outlook en ligne ne peuvent pas lire cette adresse : ils passent par leurs propres serveurs et l'outil n'est pas sur Internet. Cette adresse est personnelle : ne la partagez pas.</p>
+      <form method="post" action="{% url 'agenda:jeton' %}">{% csrf_token %}<button class="lien small">Créer une nouvelle adresse (l'ancienne cessera de fonctionner)</button></form></section>
+    <section aria-labelledby="t-imp"><h3 id="t-imp">Reprendre votre agenda actuel</h3>
+      <p class="small">Outlook : Fichier, Enregistrer le calendrier (.ics). Google Agenda : Paramètres, Importer et exporter, Exporter.</p>
+      <form method="post" action="{% url 'agenda:importer' %}" enctype="multipart/form-data" class="row">{% csrf_token %}<label class="sr" for="fichier-ics">Fichier .ics</label><input id="fichier-ics" type="file" name="fichier" accept=".ics,text/calendar" required><button class="btn sm">Importer</button></form>
+      <p class="small muted">Vous pouvez réimporter : un événement déjà repris est mis à jour, pas dupliqué. Les événements terminés depuis plus de 3 mois sont ignorés.</p>
+      {% if not routine_posee %}<h3>Protéger vos créneaux d'appels</h3>
+      <form method="post" action="{% url 'agenda:poser_routine' %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}"><p class="small">De 9 h à 10 h 30 et de 16 h à 16 h 45, chaque jour ouvré, comme dans la journée type.</p><button class="btn sm sec">Ajouter mes créneaux d'appels</button></form>{% endif %}</section>
+  </div>
+</details>
+
+<dialog id="ev-dlg" class="ev-dlg" aria-labelledby="ev-dlg-t">
+  <form method="post" action="{% url 'agenda:enregistrer' %}" id="ev-form">{% csrf_token %}
+    <input type="hidden" name="pk"><input type="hidden" name="occurrence"><input type="hidden" name="compte"><input type="hidden" name="affaire"><input type="hidden" name="retour" value="{{ request.get_full_path }}">
+    <div class="row between"><h2 id="ev-dlg-t">Nouvel événement</h2><button type="button" class="iconbtn" data-fermer aria-label="Fermer">×</button></div>
+    <p class="masque-info small muted" hidden></p>
+    <div class="champs">
+      <label class="f">Titre<input type="text" name="titre" required maxlength="200" autocomplete="off"></label>
+      <div class="types" role="radiogroup" aria-label="Type">{% for k, l in types %}<label class="type-c" data-t="{{ k }}"><input type="radio" name="type" value="{{ k }}" {% if forloop.first %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</div>
+      <div class="quand"><label class="f">Le<input type="date" name="jour" required></label>
+        <label class="f heure">De<input type="time" name="heure_debut" step="300"></label><label class="f heure">À<input type="time" name="heure_fin" step="300"></label>
+        <label class="f fin-j" hidden>Jusqu'au<input type="date" name="jour_fin"></label>
+        <label class="row small coche"><input type="checkbox" name="journee" value="1"> Toute la journée</label></div>
+      <p class="lie small" hidden></p>
+      <label class="f">Lieu<input type="text" name="lieu" maxlength="255" placeholder="Adresse, visio, téléphone…"></label>
+      <fieldset class="participants"><legend class="small">Avec</legend>{% for u in personnes %}{% if u != user %}<label class="row small"><input type="checkbox" name="participants" value="{{ u.pk }}"> {{ u.get_full_name|default:u.username }}</label>{% endif %}{% endfor %}</fieldset>
+      <div class="row deux"><label class="f">Répétition<select name="repetition">{% for k, l in repetitions %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+        <label class="f rep-fin" hidden>Jusqu'au<input type="date" name="repetition_fin"></label>
+        <label class="f">Rappel<select name="rappel">{% for k, l in rappels %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label></div>
+      <label class="f">Notes<textarea name="notes" rows="3" placeholder="Ordre du jour, documents à apporter…"></textarea></label>
+      <fieldset class="portee" hidden><legend class="small">Modifier</legend><label class="row small"><input type="radio" name="portee" value="occurrence" checked> Cette occurrence</label><label class="row small"><input type="radio" name="portee" value="serie"> Toute la série</label></fieldset>
+    </div>
+    <div class="row between pied-dlg">
+      <div class="row"><button type="submit" form="ev-suppr" class="btn sm ghost danger" hidden data-suppr>Supprimer</button><a class="btn sm ghost" hidden data-ics href="#">Invitation .ics</a></div>
+      <div class="row"><button type="button" class="btn sm ghost" data-fermer>Annuler</button><button class="btn" data-enreg>Enregistrer</button></div>
+    </div>
+  </form>
+  <form method="post" id="ev-suppr" action="#">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}"><input type="hidden" name="occurrence"><input type="hidden" name="portee"></form>
+</dialog>
+<div class="toast" role="status" aria-live="polite" hidden></div>
+{{ occs_json|json_script:"occs" }}
+{% if prerempli %}{{ prerempli_json|json_script:"prerempli" }}{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+window.AGENDA = {deplacer: "{% url 'agenda:deplacer' 0 %}", supprimer: "{% url 'agenda:supprimer' 0 %}", ref: "{{ ref|date:'Y-m-d' }}", vue: "{{ vue }}", csrf: "{{ csrf_token }}", moi: {{ user.pk }}};
+</script>
+<script src="{% static 'agenda/agenda.js' %}"></script>
+{% endblock %}

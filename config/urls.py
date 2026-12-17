@@ -9,5 +9,6 @@ urlpatterns = [
     path("deconnexion/", auth_views.LogoutView.as_view(), name="deconnexion"),
     path("prospection/", include("prospection.urls")),
     path("suivi/", include("suivi.urls")),
+    path("agenda/", include("agenda.urls")),
     path("admin/", admin.site.urls),
 ]

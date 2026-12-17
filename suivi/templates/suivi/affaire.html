@@ -57,7 +57,7 @@
       <dt>Pondéré</dt><dd>{{ a.pondere|euros:0 }}</dd>
       <dt>Signature prévue</dt><dd>{% if a.signature_prevue %}{{ a.signature_prevue|date:"d/m/Y" }}{% if a.en_cours and a.signature_prevue < aujourd_hui %} <span class="retard">dépassée</span>{% endif %}{% else %}<span class="muted">à fixer</span>{% endif %}</dd>
       <dt>Suivie par</dt><dd>{% if a.responsable %}{{ a.responsable.get_full_name|default:a.responsable.username }}{% else %}<span class="retard">à attribuer</span>{% endif %}</dd>
-      <dt>Apportée par</dt><dd>{{ a.apporteur.get_full_name|default:a.apporteur.username|default:"—" }}</dd>
+      <dt>Apportée par</dt><dd>{% if a.apporteur %}{{ a.apporteur.get_full_name|default:a.apporteur.username }}{% else %}—{% endif %}</dd>
       {% if a.en_cours %}<dt>Dans l'étape</dt><dd>depuis {{ a.jours_dans_etape }} j</dd>{% endif %}</dl>
     <details class="modifier"><summary>Modifier</summary>
       <form method="post" action="{{ act }}">{% csrf_token %}<input type="hidden" name="quoi" value="modifier">
@@ -84,7 +84,7 @@
     {% elif aide == 'argumenter' %}<p class="small">Construisez la proposition avec ses mots à lui. Un argument : ce que c'est, ce que ça change pour lui, la preuve.</p>
     {% elif aide == 'negocier' %}<p class="small">Ne coupez pas la poire en deux : chaque geste contre une contrepartie. Commencez par résumer sa situation jusqu'au « c'est exactement ça ».</p>
     {% else %}<p class="small">Relance du devis : posez une question qui appelle un « non ». « Avez-vous renoncé au projet ? » obtient plus de réponses qu'un « Avez-vous pu regarder ? ».</p>{% endif %}
-    <a class="btn sm sec" href="{% url 'suivi:guide' %}?onglet={{ aide }}">Ouvrir le guide</a></section>{% endif %}
+    <div class="row"><a class="btn sm sec" href="{% url 'suivi:guide' %}?onglet={{ aide }}">Ouvrir le guide</a><a class="btn sm ghost" href="{% url 'agenda:agenda' %}?affaire={{ a.pk }}">Planifier un RDV</a></div></section>{% endif %}
 
   <section class="card" aria-labelledby="ct"><h2 id="ct">Contact</h2>
     {% if contact %}<p style="margin:0"><b>{% if contact.role == 'standard' %}Standard{% else %}{{ contact.nom_complet }}{% endif %}</b>{% if contact.fonction %}, {{ contact.fonction|lower }}{% endif %}</p>

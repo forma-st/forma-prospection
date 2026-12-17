@@ -1,4 +1,4 @@
-{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags agenda_tags %}
 {% block titre %}Ma journée{% endblock %}
 {% block contenu %}
 {% url 'prospection:journee' as ici %}
@@ -72,7 +72,11 @@
 </div>
 
 <aside class="grid" style="gap:16px;align-content:start">
-  {% aides_vente as av %}
+  {% aides_vente as av %}{% agenda_du_jour user as ag %}
+  <section class="card agenda-jour-c" aria-labelledby="t-ag"><div class="row between"><h2 id="t-ag">Agenda du jour</h2><a class="small" href="{% url 'agenda:agenda' %}?vue=jour">Ouvrir</a></div>
+    {% if ag %}<ul class="ag-liste">{% for o in ag %}<li class="evt-{{ o.ev.type }}{% if o.masque %} evt-perso{% endif %}"><span class="h">{% if o.ev.journee_entiere %}Journée{% else %}{{ o.debut|time:"H:i" }}{% endif %}</span>
+      <span class="ti">{% if o.masque %}Occupé{% else %}{{ o.ev.titre }}{% if o.ev.compte_id %} <a class="small" href="{% url 'prospection:compte' o.ev.compte_id %}">fiche</a>{% endif %}{% endif %}</span></li>{% endfor %}</ul>
+    {% else %}<p class="small muted" style="margin:6px 0 0">Aucun rendez-vous aujourd'hui. <a href="{% url 'agenda:agenda' %}">Planifier</a></p>{% endif %}</section>
   <div class="card"><div class="row between"><h2>Objectif du jour</h2><b>{{ faites }} / {{ objectif }}</b></div><div class="prog" style="margin-top:8px"><i style="width:{{ pct }}%"></i></div>
     <p class="small muted" style="margin:8px 0 0">Appels notés et actions faites comptent. {{ nb_actifs }} prospects actifs, dont {{ nb_a }} en palier A.</p></div>
   {% if av.maintenant %}<div class="card creneau"><h2>En ce moment : {{ av.maintenant.2|lower }}</h2><p class="small" style="margin:4px 0 0">{{ av.maintenant.0 }} – {{ av.maintenant.1 }}. {{ av.maintenant.3 }}</p>
