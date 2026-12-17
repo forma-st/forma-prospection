@@ -394,6 +394,9 @@ class ProfilEntreprise(models.Model):
     points_forts = models.TextField(blank=True, default=(
         "Unité mobile de formation incendie (UMFI) et bac à flammes\nFormateurs sapeurs-pompiers\n"
         "Distanciel sur Teams\nOrganisation nationale multi-sites avec contact unique"))
+    site_web = models.URLField("Site internet de FORMA'ST", blank=True,
+                               help_text="Les liens vers ce site, dans les e-mails, reçoivent une étiquette par séquence et par étape "
+                                         "(utm_…) pour compter les visites dans l'outil de statistiques du site. Aucune donnée personnelle.")
     references_citables = models.TextField("Références citables", blank=True, help_text="Une par ligne. Seules ces références peuvent apparaître dans un message.")
     synchronise_le = models.DateTimeField("Repris de FORM'AO le", null=True, blank=True)
 
@@ -539,6 +542,8 @@ class Message(models.Model):
     contact = models.ForeignKey(Contact, null=True, blank=True, on_delete=models.SET_NULL, related_name="messages")
     boite = models.ForeignKey(BoiteEnvoi, null=True, blank=True, on_delete=models.SET_NULL, related_name="messages")
     inscription = models.ForeignKey(Inscription, null=True, blank=True, on_delete=models.SET_NULL, related_name="messages")
+    etape = models.ForeignKey(EtapeSequence, null=True, blank=True, on_delete=models.SET_NULL, related_name="messages",
+                              help_text="Étape de séquence qui a produit ce message : statistiques par étape.")
     sens = models.CharField(max_length=8, choices=[("sortant", "Envoyé"), ("entrant", "Reçu")], default="sortant")
     destinataire = models.EmailField(blank=True)
     expediteur = models.CharField(max_length=255, blank=True)

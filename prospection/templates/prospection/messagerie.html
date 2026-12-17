@@ -9,7 +9,7 @@
   {% if user.is_staff %}<form method="post" class="row">{% csrf_token %}<input type="hidden" name="action" value="parametres">
     <label class="row small"><input type="checkbox" name="mode_test" {% if p.mode_test %}checked{% endif %}> Mode test</label>
     <input type="email" name="adresse_test" value="{{ p.adresse_test }}" placeholder="adresse de test">
-    <input type="text" name="plages_envoi" value="{{ p.plages_envoi }}" style="width:170px" title="Plages d'envoi"><button class="btn sm">Enregistrer</button></form>{% endif %}
+    <label class="row small">Plages d'envoi <input type="text" name="plages_envoi" value="{{ p.plages_envoi }}" style="width:26ch" title="Ex. 08:30-11:30,14:00-17:00"></label><button class="btn sm">Enregistrer</button></form>{% endif %}
 </div>
 <div class="tabs">{% for k, l in "a_valider:À valider,programmes:Programmés,envoyes:Envoyés,erreurs:Erreurs et annulés"|split_pairs %}<a href="?onglet={{ k }}" class="{% if onglet == k %}on{% endif %}">{{ l }} ({{ compteurs|get_item:k }})</a>{% endfor %}</div>
 <div class="card"><div class="list">
@@ -29,8 +29,8 @@
     <span class="muted">SMTP {{ b.smtp_hote }}:{{ b.smtp_port }}{% if b.imap_hote %} · réponses IMAP {{ b.imap_hote }}{% else %} · relève des réponses non configurée{% endif %} · aujourd'hui {{ b.envoyes_aujourd_hui }} / {{ b.plafond_jour }}</span>{% if b.derniere_erreur %}<br><span style="color:var(--bad)">{{ b.derniere_erreur|truncatechars:160 }}</span>{% endif %}</div>
     <div class="row"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="tester"><input type="hidden" name="boite_id" value="{{ b.pk }}"><button class="btn sm sec">Tester</button></form>{% if user.is_staff %}<a class="btn sm ghost" href="?boite={{ b.pk }}#boite">Modifier</a>{% endif %}</div></div>
     {% empty %}<p class="small muted">Aucune boîte. Ajoutez la boîte qui enverra les e-mails de prospection.</p>{% endfor %}</div></div>
-  {% if user.is_staff %}<form method="post" class="card grid" style="gap:6px" id="boite">{% csrf_token %}<input type="hidden" name="action" value="boite"><input type="hidden" name="boite_id" value="{{ boite_edit.pk|default:'' }}">
-    <h2>{% if boite_edit %}Modifier {{ boite_edit.adresse }}{% else %}Ajouter une boîte{% endif %}</h2>
+  {% if user.is_staff %}<details class="card plier" id="boite" {% if boite_edit or not boites %}open{% endif %}><summary><h2>{% if boite_edit %}Modifier {{ boite_edit.adresse }}{% else %}Ajouter une boîte d'envoi{% endif %}</h2></summary>
+  <form method="post" class="grid" style="gap:6px;margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="boite"><input type="hidden" name="boite_id" value="{{ boite_edit.pk|default:'' }}">
     <div class="row"><input type="text" name="nom" placeholder="Nom (ex. Julie – prospection)" value="{{ boite_edit.nom|default:'' }}" style="flex:1"><input type="email" name="adresse" placeholder="adresse@domaine.fr" value="{{ boite_edit.adresse|default:'' }}" required style="flex:1"></div>
     <input type="text" name="nom_affiche" placeholder="Nom affiché (ex. Julie Morel – FORMA'ST)" value="{{ boite_edit.nom_affiche|default:'' }}">
     <div class="row"><input type="text" name="smtp_hote" placeholder="Serveur SMTP (ex. smtp.office365.com, ssl0.ovh.net)" value="{{ boite_edit.smtp_hote|default:'' }}" required style="flex:2"><input type="number" name="smtp_port" value="{{ boite_edit.smtp_port|default:587 }}" style="width:80px">
@@ -41,6 +41,6 @@
     <label class="row small">Envois max. par jour <input type="number" name="plafond_jour" value="{{ boite_edit.plafond_jour|default:40 }}" min="1" max="200" style="width:80px"></label>
     <textarea name="signature" rows="3" placeholder="Signature (remplace [Prénom Nom] et [Téléphone])">{{ boite_edit.signature|default:'' }}</textarea>
     <button class="btn sm" style="justify-self:start">Enregistrer la boîte</button>
-    <p class="small muted" style="margin:0">Conseil : un sous-domaine dédié à la prospection, avec SPF, DKIM et DMARC. Pour Microsoft 365, l'envoi SMTP doit être autorisé sur la boîte ; la connexion directe Microsoft (Graph) viendra ensuite.</p></form>{% endif %}
+    <p class="small muted" style="margin:0">Conseil : un sous-domaine dédié à la prospection, avec SPF, DKIM et DMARC. Pour Microsoft 365, l'envoi SMTP doit être autorisé sur la boîte ; la connexion directe Microsoft (Graph) viendra ensuite.</p></form></details>{% endif %}
 </div>
 {% endblock %}

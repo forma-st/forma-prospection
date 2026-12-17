@@ -9,16 +9,19 @@
 from __future__ import annotations
 
 import logging
+import re
 import smtplib
 import ssl
 from datetime import datetime, time, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.db import transaction
+from django.utils.text import slugify
 from django.utils import timezone
 
-from ..models import Activite, BoiteEnvoi, Message, Parametres
+from ..models import Activite, BoiteEnvoi, Message, Parametres, ProfilEntreprise
 from .rgpd import est_oppose
 
 log = logging.getLogger("prospection.messagerie")
@@ -73,6 +76,37 @@ def boite_par_defaut(utilisateur=None) -> BoiteEnvoi | None:
     return (qs.filter(utilisateur=utilisateur).first() if utilisateur else None) or qs.first()
 
 
+_URL = re.compile(r"https?://[^\s<>\"')\]]+")
+
+
+def _hote(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower().removeprefix("www.")
+
+
+def etiqueter_liens(texte: str, m: Message) -> str:
+    """Ajoute utm_source / utm_medium / utm_campaign / utm_content aux liens vers le site de FORMA'ST.
+
+    L'étiquette désigne la séquence et l'étape, jamais la personne : les visites se comptent au total,
+    dans l'outil de statistiques du site, sans suivi individuel."""
+    profil = ProfilEntreprise.objects.first()
+    site = _hote(profil.site_web) if profil and profil.site_web else ""
+    if not site:
+        return texte
+    campagne = slugify(m.etape.sequence.nom) if m.etape_id else "message-direct"
+    contenu = f"etape-{m.etape.ordre}" if m.etape_id else "unique"
+
+    def remplacer(x):
+        url = x.group(0).rstrip(".,;:!?")
+        reste = x.group(0)[len(url):]
+        if _hote(url) != site or "utm_" in url:
+            return x.group(0)
+        u = urlsplit(url)
+        q = parse_qsl(u.query) + [("utm_source", "forma-prospect"), ("utm_medium", "email"), ("utm_campaign", campagne), ("utm_content", contenu)]
+        return urlunsplit((u.scheme, u.netloc, u.path or "/", urlencode(q), u.fragment)) + reste
+
+    return _URL.sub(remplacer, texte)
+
+
 def _construire(m: Message, p: Parametres) -> tuple[EmailMessage, str]:
     b = m.boite
     vers = m.destinataire
@@ -90,7 +124,7 @@ def _construire(m: Message, p: Parametres) -> tuple[EmailMessage, str]:
     if m.en_reponse_a:
         e["In-Reply-To"] = m.en_reponse_a
         e["References"] = m.en_reponse_a
-    e.set_content(m.corps)
+    e.set_content(etiqueter_liens(m.corps, m))
     return e, vers
 
 

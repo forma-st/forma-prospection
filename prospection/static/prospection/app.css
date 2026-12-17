@@ -299,3 +299,13 @@ details.perdre .pop p{margin:0} details.perdre select{width:100%}
 details.plus summary{cursor:pointer;color:var(--info);font-size:13px;padding:8px 0 0}
 .grille-bud td.n{white-space:nowrap}
 td.n{white-space:nowrap}
+/* Statistiques des e-mails */
+.stats-seq tr.seq th[scope=row]{background:var(--surface);color:var(--fg);font-size:14px;font-weight:600}
+.stats-seq tr.seq td{font-weight:600} .stats-seq tr.etape td:first-child{padding-left:26px;color:var(--muted)}
+.stats-seq tr.etape td{font-size:13px}
+.res-etape{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;padding:6px 8px;background:var(--surface-2);border-radius:6px}
+.res-etape b{font-family:var(--font-display)}
+details.plier>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
+details.plier>summary::-webkit-details-marker{display:none}
+details.plier>summary::after{content:"Afficher";font-size:12.5px;color:var(--info)} details.plier[open]>summary::after{content:"Replier"}
+details.plier>summary h2{margin:0}

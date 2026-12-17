@@ -1,21 +1,39 @@
 {% extends "prospection/base.html" %}
 {% block titre %}Statistiques{% endblock %}
 {% block contenu %}
-<div class="top"><div class="t"><h1>Statistiques</h1><div class="sub">30 derniers jours pour les e-mails ; état actuel pour les prospects</div></div></div>
+<div class="top"><div class="t"><div class="sub">E-mails des {{ s.libelle }}, comparés à la période d’avant ; prospects : état actuel</div><h1>Statistiques</h1></div>
+  <nav class="seg-f" aria-label="Période">{% for k, lib in periodes %}<a href="?periode={{ k }}" {% if k == s.periode %}aria-current="true"{% endif %}>{{ lib|capfirst }}</a>{% endfor %}</nav></div>
+
 <div class="kpis">
-  <div class="kpi"><span class="l">Prospects actifs</span><span class="v">{{ nb_actifs }}</span></div>
-  <div class="kpi"><span class="l">Palier A</span><span class="v">{{ nb_a }}</span></div>
-  <div class="kpi"><span class="l">E-mails envoyés (30 j)</span><span class="v">{{ envoyes }}</span></div>
-  <div class="kpi"><span class="l">Réponses (30 j)</span><span class="v">{{ recus }}</span></div>
-  <div class="kpi"><span class="l">Taux de réponse</span><span class="v">{{ taux_reponse }} %</span><span class="small muted">prospects contactés qui ont répondu</span></div>
-  <div class="kpi"><span class="l">RDV en cours</span><span class="v">{{ rdv }}</span><span class="small muted">{{ taux_rdv }} % des réponses</span></div>
+  <div class="kpi"><span class="v">{{ s.t.envoyes }}</span><span class="l">e-mails envoyés{% if s.evol_envoyes is not None %}, <span class="{% if s.evol_envoyes >= 0 %}up{% else %}dn{% endif %}">{% if s.evol_envoyes >= 0 %}+{% endif %}{{ s.evol_envoyes }} %</span> par rapport à la période d'avant{% endif %}</span></div>
+  <div class="kpi"><span class="v">{% if s.t.taux_reponse is not None %}{{ s.t.taux_reponse }} %{% else %}—{% endif %}</span><span class="l">taux de réponse ({{ s.t.reponses }} sur {{ s.t.delivres }} e-mails arrivés){% if s.evol_reponse is not None %}, <span class="{% if s.evol_reponse >= 0 %}up{% else %}dn{% endif %}">{% if s.evol_reponse >= 0 %}+{% endif %}{{ s.evol_reponse }} pt</span>{% endif %}</span></div>
+  <div class="kpi"><span class="v">{{ s.t.positives }}</span><span class="l">réponses intéressées{% if s.t.taux_positif is not None %}, {{ s.t.taux_positif }} % des e-mails arrivés{% endif %}</span></div>
+  <div class="kpi"><span class="v">{% if s.t.rdv_pour_100 is not None %}{{ s.t.rdv_pour_100 }}{% else %}—{% endif %}</span><span class="l">RDV obtenus pour 100 e-mails ({{ s.t.rdv }} RDV)</span></div>
+  <div class="kpi"><span class="v">{% if s.t.delai_moyen is not None %}{{ s.t.delai_moyen }} j{% else %}—{% endif %}</span><span class="l">délai moyen de réponse · {{ s.t.revenus }} adresse{{ s.t.revenus|pluralize }} invalide{{ s.t.revenus|pluralize }}, {{ s.t.oppositions }} opposition{{ s.t.oppositions|pluralize }}</span></div>
 </div>
+
+<section class="card" aria-labelledby="t-seq"><h2 id="t-seq">Par séquence et par étape</h2>
+  {% if s.lignes %}<div class="tw"><table class="stats-seq">
+    <thead><tr><th>Séquence, étape</th><th class="n">Envoyés</th><th class="n">Arrivés</th><th class="n">Réponses</th><th class="n">Taux</th><th class="n">Intéressés</th><th class="n">RDV</th><th class="n">Oppositions</th><th class="n">Délai moyen</th></tr></thead>
+    <tbody>{% for l in s.lignes %}
+      <tr class="seq"><th scope="row">{% if l.sequence %}<a href="{% url 'prospection:sequence' l.sequence.pk %}">{{ l.sequence.nom }}</a>{% else %}E-mails hors séquence{% endif %}</th>
+        <td class="n">{{ l.m.envoyes }}</td><td class="n">{{ l.m.delivres }}</td><td class="n">{{ l.m.reponses }}</td><td class="n b">{% if l.m.taux_reponse is not None %}{{ l.m.taux_reponse }} %{% else %}—{% endif %}</td>
+        <td class="n">{{ l.m.positives }}</td><td class="n">{{ l.m.rdv }}</td><td class="n">{{ l.m.oppositions }}</td><td class="n">{% if l.m.delai_moyen is not None %}{{ l.m.delai_moyen }} j{% else %}—{% endif %}</td></tr>
+      {% for e, m in l.etapes %}<tr class="etape"><td>Étape {{ e.ordre }} · {{ e.objet|default:"objet rédigé pour chaque prospect"|truncatechars:60 }}</td>
+        <td class="n">{{ m.envoyes }}</td><td class="n">{{ m.delivres }}</td><td class="n">{{ m.reponses }}</td><td class="n">{% if m.taux_reponse is not None %}{{ m.taux_reponse }} %{% else %}—{% endif %}</td>
+        <td class="n">{{ m.positives }}</td><td class="n">{{ m.rdv }}</td><td class="n">{{ m.oppositions }}</td><td class="n">{% if m.delai_moyen is not None %}{{ m.delai_moyen }} j{% else %}—{% endif %}</td></tr>{% endfor %}
+    {% endfor %}</tbody></table></div>
+  <p class="small muted" style="margin:8px 0 0">Une réponse compte pour le dernier e-mail envoyé avant elle. Les absences automatiques ne comptent pas. Taux de réponse : sur les e-mails arrivés (envoyés moins adresses invalides).
+    Pas de taux d'ouverture : il demanderait un traceur, peu fiable et soumis au consentement. Les visites sur votre site se lisent dans son outil de statistiques, par séquence et par étape (étiquettes utm, voir « Catalogue et profil »).</p>
+  {% else %}<p class="muted" style="margin:0">Aucun e-mail envoyé sur la période. Les résultats apparaissent ici dès les premiers envois d'une séquence.</p>{% endif %}
+</section>
+
 <div class="grid g2">
-  <div class="card"><h2>Entonnoir</h2><div class="funnel">{% for s, n, w in entonnoir %}<div class="fr"><span>{{ s }}</span><div><div class="fb" style="width:{{ w|default:1 }}%"></div></div><b>{{ n }}</b></div>{% endfor %}</div></div>
-  <div class="card"><h2>Réponses par type (30 j)</h2><div class="list">{% for l, n in classes %}<div class="li"><div class="grow">{{ l }}</div><b>{{ n }}</b></div>{% empty %}<p class="small muted">Aucune réponse.</p>{% endfor %}</div>
-    <h3 style="margin-top:12px">Prospects par palier</h3><div class="row" style="margin-top:6px">{% for p, n in par_palier %}<span class="tier {{ p }}">{{ p }}</span> <b>{{ n }}</b>&nbsp;&nbsp;{% endfor %}</div></div>
+  <section class="card"><h2>Entonnoir des prospects</h2><div class="funnel">{% for x, n, w in entonnoir %}<div class="fr"><span>{{ x }}</span><div><div class="fb" style="width:{{ w|default:1 }}%"></div></div><b>{{ n }}</b></div>{% endfor %}</div></section>
+  <section class="card"><h2>Réponses par type</h2><div class="list">{% for l, n in classes %}<div class="li"><div class="grow">{{ l }}</div><b>{{ n }}</b></div>{% empty %}<p class="small muted" style="margin:0">Aucune réponse sur la période.</p>{% endfor %}</div>
+    <h3 style="margin-top:12px">{{ nb_actifs }} prospects actifs, par palier</h3><div class="row" style="margin-top:6px">{% for p, n in par_palier %}<span class="tier {{ p }}">{{ p }}</span> <b>{{ n }}</b>&nbsp;&nbsp;{% endfor %}</div></section>
 </div>
-<div class="card"><h2>Rendement des sources</h2><div class="tw"><table><thead><tr><th>Source</th><th>Prospects</th><th>Ont répondu</th><th>RDV et au-delà</th></tr></thead><tbody>
-{% for x in par_source %}<tr><td>{{ x.source|default:"(sans source)" }}</td><td>{{ x.n }}</td><td>{{ x.rep }}</td><td>{{ x.rdv }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">Aucune donnée.</td></tr>{% endfor %}
-</tbody></table></div></div>
+<section class="card"><h2>Rendement des sources</h2><div class="tw"><table><thead><tr><th>Source</th><th class="n">Prospects</th><th class="n">Ont répondu</th><th class="n">RDV et au-delà</th></tr></thead><tbody>
+{% for x in par_source %}<tr><td>{{ x.source|default:"(sans source)" }}</td><td class="n">{{ x.n }}</td><td class="n">{{ x.rep }}</td><td class="n">{{ x.rdv }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">Aucune donnée.</td></tr>{% endfor %}
+</tbody></table></div></section>
 {% endblock %}

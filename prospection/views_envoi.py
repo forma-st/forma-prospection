@@ -87,9 +87,13 @@ def sequence(request, pk):
                     EtapeSequence.objects.filter(pk=e.pk).update(ordre=n)
         messages.success(request, "Séquence enregistrée.")
         return redirect("prospection:sequence", pk=s.pk)
+    from .services.statistiques import par_etape
     inscriptions = s.inscriptions.select_related("contact__compte").order_by("statut", "prochaine_le")[:200]
+    etapes, res = list(s.etapes.order_by("ordre")), par_etape(s)
+    for e in etapes:
+        e.res = res.get(e.pk)
     return render(request, "prospection/sequence.html", _ctx(
-        request, s=s, etapes=s.etapes.order_by("ordre"), inscriptions=inscriptions, types=EtapeSequence.TYPES, modes=Sequence.MODES))
+        request, s=s, etapes=etapes, inscriptions=inscriptions, types=EtapeSequence.TYPES, modes=Sequence.MODES))
 
 
 @login_required
@@ -274,22 +278,19 @@ def reponses_page(request):
 
 @login_required
 def statistiques(request):
+    from .services import statistiques as stats
+    periode = request.GET.get("periode") if request.GET.get("periode") in stats.PERIODES else "mois"
+    t = stats.tableau(periode)
     actifs = Compte.objects.exclude(statut__in=regles.STATUTS_INACTIFS)
-    depuis = timezone.now() - timedelta(days=30)
-    envoyes = Message.objects.filter(sens="sortant", statut="envoye", envoye_le__gte=depuis)
-    recus = Message.objects.filter(sens="entrant", cree_le__gte=depuis).exclude(classe__in=["absence", "rebond"])
+    recus = Message.objects.filter(sens="entrant", cree_le__gte=t["debut"]).exclude(classe__in=["absence", "rebond"])
     entonnoir = [(s, Compte.objects.filter(statut=s).count()) for s in ["Nouveau", "À qualifier", "À contacter", "En contact", "A répondu", "RDV fixé", "Transmis au CRM", "Client"]]
     maxi = max([n for _, n in entonnoir] + [1])
     par_source = (Compte.objects.values("source").annotate(n=Count("id"), rdv=Count("id", filter=Q(statut__in=["RDV fixé", "Transmis au CRM", "Client"])),
                   rep=Count("id", filter=Q(statut__in=["A répondu", "RDV fixé", "Transmis au CRM", "Client"]))).order_by("-n")[:12])
     classes = recus.values("classe").annotate(n=Count("id")).order_by("-n")
-    contactes = Compte.objects.filter(Q(messages__sens="sortant", messages__statut="envoye") | Q(activites__type__in=["email", "linkedin", "appel"])).distinct().count()
-    repondu = Compte.objects.filter(statut__in=["A répondu", "RDV fixé", "Transmis au CRM", "Client"]).count()
-    rdv = Compte.objects.filter(statut__in=["RDV fixé", "Transmis au CRM"]).count()
     return render(request, "prospection/statistiques.html", _ctx(
-        request, nb_actifs=actifs.count(), nb_a=actifs.filter(palier="A").count(), envoyes=envoyes.count(), recus=recus.count(),
-        rdv=rdv, entonnoir=[(s, n, round(n / maxi * 100)) for s, n in entonnoir], par_source=par_source,
+        request, s=t, periodes=[(k, v[1]) for k, v in stats.PERIODES.items()], nb_actifs=actifs.count(),
+        entonnoir=[(x, n, round(n / maxi * 100)) for x, n in entonnoir], par_source=par_source,
         classes=[(dict(Message.CLASSES).get(x["classe"], x["classe"]), x["n"]) for x in classes],
-        taux_reponse=round(repondu / contactes * 100) if contactes else 0, taux_rdv=round(rdv / repondu * 100) if repondu else 0,
         par_palier=[(p, actifs.filter(palier=p).count()) for p in "ABC"],
     ))

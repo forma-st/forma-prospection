@@ -120,7 +120,7 @@ def avancer(maintenant=None) -> dict:
             premier = not ins.messages.filter(sens="sortant").exclude(statut="annule").exists()
             a_valider = seq.mode_validation == "brouillon" or (seq.mode_validation == "premier" and premier) or (note is not None and note < 60)
             precedent = ins.messages.filter(sens="sortant", statut="envoye").order_by("-envoye_le").first()
-            m = Message.objects.create(compte=k.compte, contact=k, boite=ins.boite, inscription=ins, destinataire=k.email, objet=objet,
+            m = Message.objects.create(compte=k.compte, contact=k, boite=ins.boite, inscription=ins, etape=etape, destinataire=k.email, objet=objet,
                                        corps=corps, note_qualite=note, statut="a_valider" if a_valider else "programme",
                                        prevu_le=None if a_valider else messagerie.prochain_creneau(maintenant),
                                        en_reponse_a=precedent.message_id if precedent and etape.canal_redaction == "relance" else "")

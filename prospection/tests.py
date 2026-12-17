@@ -1210,3 +1210,59 @@ class FeuilleAppels(TestCase):
         with mock.patch("prospection.services.qualification.timezone.localdate", return_value=date(2026, 12, 17)):  # jeudi
             qualification.noter_appel(c, "injoignable", utilisateur=self.u)
         self.assertEqual(Tache.objects.filter(compte=c, origine="Suite d'appel").get().echeance, date(2026, 12, 21))  # lundi
+
+
+class StatistiquesEmails(TestCase):
+    """Statistiques par séquence et par étape, sans traceur."""
+
+    def setUp(self):
+        from .models import EtapeSequence, Sequence
+        self.u = User.objects.create_user("m", password="x", is_staff=True, is_superuser=True)
+        self.client.force_login(self.u)
+        self.seq = Sequence.objects.create(nom="EHPAD et médico-social")
+        self.e1 = EtapeSequence.objects.create(sequence=self.seq, ordre=1, type="email", objet="Évacuation de nuit")
+        self.e2 = EtapeSequence.objects.create(sequence=self.seq, ordre=2, type="email", delai_jours=3)
+
+    def _envoi(self, n, etape, il_y_a, classe=None, rep_apres=1, statut_compte="En contact"):
+        from .models import Message
+        c = Compte.objects.create(nom=f"EHPAD {n}", statut=statut_compte)
+        k = Contact.objects.create(compte=c, nom=f"Directeur {n}", email=f"d{n}@ehpad.example")
+        quand = timezone.now() - timedelta(days=il_y_a)
+        Message.objects.create(compte=c, contact=k, etape=etape, sens="sortant", statut="envoye", objet="x", corps="x", envoye_le=quand, destinataire=k.email)
+        if classe:
+            r = Message.objects.create(compte=c, contact=k, sens="entrant", statut="recu", objet="RE: x", corps="ok", classe=classe)
+            Message.objects.filter(pk=r.pk).update(cree_le=quand + timedelta(days=rep_apres))
+
+    def test_taux_par_sequence_et_etape(self):
+        from .services import statistiques as st
+        self._envoi(1, self.e1, 10, "interesse", 2, "RDV fixé")
+        self._envoi(2, self.e1, 10, "rebond")
+        self._envoi(3, self.e1, 10, "absence")
+        self._envoi(4, self.e2, 5, "opposition")
+        self._envoi(5, self.e2, 5)
+        t = st.tableau("mois")["t"]
+        self.assertEqual((t.envoyes, t.revenus, t.delivres, t.reponses, t.positives, t.oppositions, t.rdv), (5, 1, 4, 2, 1, 1, 1))
+        self.assertEqual(t.taux_reponse, 50)
+        self.assertLessEqual(t.taux_reponse, 100)
+        res = st.par_etape(self.seq)
+        self.assertEqual((res[self.e1.pk].envoyes, res[self.e1.pk].reponses, res[self.e1.pk].taux_reponse), (3, 1, 50))
+        self.assertEqual(res[self.e2.pk].oppositions, 1)
+        self.assertEqual(st.tableau("semaine")["t"].envoyes, 2)
+
+    def test_ecrans(self):
+        self._envoi(1, self.e1, 3, "interesse")
+        r = self.client.get("/prospection/statistiques/?periode=semaine")
+        self.assertContains(r, "Par séquence et par étape")
+        self.assertContains(r, "EHPAD et médico-social")
+        self.assertContains(self.client.get(f"/prospection/sequences/{self.seq.pk}/"), "réponses (100 %)")
+        self.assertContains(self.client.get("/prospection/messagerie/"), "Ajouter une boîte d'envoi")
+
+    def test_liens_etiquetes_sans_donnee_personnelle(self):
+        from .models import Message, ProfilEntreprise
+        from .services.messagerie import etiqueter_liens
+        ProfilEntreprise.objects.update_or_create(pk=1, defaults={"site_web": "https://www.formast.example"})
+        m = Message(etape=self.e2, objet="x", corps="x")
+        t = etiqueter_liens("Voir https://formast.example/sst. Et https://autre.example/page", m)
+        self.assertIn("https://formast.example/sst?utm_source=forma-prospect&utm_medium=email&utm_campaign=ehpad-et-medico-social&utm_content=etape-2.", t)
+        self.assertIn("https://autre.example/page", t)
+        self.assertNotIn("d1@", t)
