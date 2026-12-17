@@ -1,0 +1,22 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Équipe{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub">{% if mois %}Depuis le 1er {{ debut|date:"F" }}{% else %}Semaine du {{ debut|date:"j F" }}{% endif %}</div><h1>Ce qui se fait</h1></div>
+  <nav class="seg-f" aria-label="Période"><a href="?" {% if not mois %}aria-current="true"{% endif %}>Semaine</a><a href="?periode=mois" {% if mois %}aria-current="true"{% endif %}>Mois</a></nav></div>
+
+<div class="tw compteurs"><table>
+  <thead><tr><th>Personne</th><th class="n">Appels notés</th><th class="n">RDV fixés</th><th class="n">Devis envoyés</th><th class="n">Signé</th></tr></thead>
+  <tbody>{% for x in compteurs %}<tr><td>{% initiales x.utilisateur %} {{ x.utilisateur.get_full_name|default:x.utilisateur.username }}</td><td class="n">{{ x.appels }}</td><td class="n">{{ x.rdv }}</td><td class="n">{{ x.devis }}</td><td class="n">{{ x.signe|euros:0 }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<div class="grid g2">
+  <section class="card" aria-labelledby="t-fil"><h2 id="t-fil">Fil d'activité</h2>
+    <ul class="fil equipe">{% for x in fil %}<li><span class="quand">{% if x.cree_le.date == aujourd_hui %}{{ x.cree_le|date:"H:i" }}{% else %}{{ x.cree_le|date:"D d/m" }}{% endif %}</span>{% initiales x.utilisateur %}
+      <span class="txt"><a href="{% url 'prospection:compte' x.compte_id %}"><b>{{ x.compte.nom }}</b></a> · {{ x.get_type_display|lower }}<br><span class="muted">{{ x.texte|truncatechars:180 }}</span></span></li>
+    {% empty %}<li class="muted">Rien d'enregistré sur la période. Les appels notés, e-mails, changements de statut et notes apparaissent ici.</li>{% endfor %}</ul></section>
+  <section class="card" aria-labelledby="t-surv"><h2 id="t-surv">À surveiller</h2>
+    <ul class="fil surv">{% for motif, a, texte in surveiller %}<li><span class="chip {% if motif == 'en retard' %}bad{% else %}warn{% endif %}">{{ motif }}</span>
+      <span class="txt"><a href="{% url 'suivi:affaire' a.pk %}"><b>{{ a.compte.nom }}</b></a>, {{ a.montant|euros:0 }} {% initiales a.responsable %}<br><span class="muted">{{ texte }}</span></span></li>
+    {% empty %}<li class="muted">Toutes les affaires en cours ont une action à jour.</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

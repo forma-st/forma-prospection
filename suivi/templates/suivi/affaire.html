@@ -1,0 +1,78 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}{{ a.compte.nom }}{% endblock %}
+{% block contenu %}
+{% url 'suivi:affaire_action' a.pk as act %}
+<div class="top"><div class="t"><div class="sub"><a href="{% url 'suivi:pipeline' %}">Affaires</a> · <a href="{% url 'prospection:compte' a.compte.pk %}">fiche {{ a.compte.nom }}</a></div>
+  <h1>{{ a.compte.nom }} : {{ a.intitule }}</h1></div>
+  {% if a.en_cours %}<div class="row">
+    <details class="perdre"><summary class="btn ghost">Marquer perdue</summary>
+      <form method="post" action="{{ act }}" class="pop">{% csrf_token %}<input type="hidden" name="quoi" value="etape"><input type="hidden" name="etape" value="perdue">
+        <label class="f">Motif<select name="motif" required><option value="">Choisissez…</option>{% for k, l in motifs %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+        <p class="small muted">La fiche reviendra en prospection dans 11 mois.</p><button class="btn">Confirmer la perte</button></form></details>
+    <form method="post" action="{{ act }}">{% csrf_token %}<input type="hidden" name="quoi" value="etape"><input type="hidden" name="etape" value="gagnee"><button class="btn ok">Marquer gagnée</button></form>
+  </div>{% endif %}</div>
+
+{% if a.en_cours %}
+<form method="post" action="{{ act }}" class="etapes-aff" aria-label="Étape de l'affaire">{% csrf_token %}<input type="hidden" name="quoi" value="etape">
+  {% for k, lib, p in etapes %}<button name="etape" value="{{ k }}" class="{% if forloop.counter0 < rang %}faite{% elif forloop.counter0 == rang %}cour{% endif %}" {% if forloop.counter0 == rang %}aria-current="step"{% endif %}>{{ lib }} <span>{{ p }} %</span></button>{% endfor %}
+</form>
+{% else %}
+<div class="card cloture {{ a.etape }}"><b>{% if a.etape == 'gagnee' %}Gagnée{% else %}Perdue ({{ a.get_motif_perte_display|lower }}){% endif %}</b> le {{ a.close_le|date:"d/m/Y" }}.
+  <form method="post" action="{{ act }}" class="inline">{% csrf_token %}<input type="hidden" name="quoi" value="etape"><input type="hidden" name="etape" value="nego"><button class="lien">Rouvrir l'affaire</button></form></div>
+{% endif %}
+
+<div class="grid g2">
+<div class="grid" style="gap:16px;align-content:start">
+  {% if a.en_cours %}
+  <section class="card prochaine-action {{ etat.code }}" aria-labelledby="pa">
+    <h2 id="pa">Prochaine action</h2>
+    {% if etat.code == 'aucune' %}<p class="alerte">Rien de prévu. Une affaire sans action finit par dormir : planifiez la suivante.</p>
+    {% else %}<p class="quoi"><b>{{ a.prochaine_tache.titre }}</b><span class="{% if etat.code == 'retard' %}retard{% endif %}">{% if etat.code == 'retard' %}prévue le {{ a.prochaine_tache.echeance|date:"d/m" }}, en retard{% elif etat.code == 'aujourdhui' %}aujourd'hui{% else %}le {{ a.prochaine_tache.echeance|date:"l j F" }}{% endif %}</span></p>{% endif %}
+    <form method="post" action="{{ act }}" class="planifier">{% csrf_token %}<input type="hidden" name="quoi" value="action">
+      <label class="f grand">{% if etat.code == 'aucune' %}Action{% else %}Une fois faite, la suivante{% endif %}<input type="text" name="titre" required maxlength="200" placeholder="Relancer le devis par téléphone"></label>
+      <label class="f">Type<select name="type">{% for k, l in types %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+      <label class="f">Le<input type="date" name="echeance" required value="{{ demain|date:'Y-m-d' }}"></label>
+      <button class="btn">Planifier</button></form>
+  </section>
+  {% endif %}
+  <section class="card" aria-labelledby="fil"><div class="row between"><h2 id="fil">Fil d'activité</h2><span class="small muted">repris de la fiche, rien à ressaisir</span></div>
+    <form method="post" action="{{ act }}" class="row note-rapide">{% csrf_token %}<input type="hidden" name="quoi" value="note"><label class="sr" for="note">Note</label><input type="text" id="note" name="texte" placeholder="Ajouter une note : compte rendu, objection, accord…" required><button class="btn sm ghost">Ajouter</button></form>
+    <ul class="fil">{% for x in fil %}<li class="{{ x.type }}"><span class="quand">{{ x.cree_le|date:"d/m" }}</span><span class="chip">{{ x.get_type_display }}</span><span class="txt">{{ x.texte|truncatechars:280 }}{% if x.utilisateur %} <span class="muted">({{ x.utilisateur.first_name|default:x.utilisateur.username }})</span>{% endif %}</span></li>
+    {% empty %}<li class="muted small">Aucune activité sur cette fiche pour l'instant.</li>{% endfor %}</ul></section>
+</div>
+
+<div class="grid" style="gap:16px;align-content:start">
+  <section class="card" aria-labelledby="chiffres"><div class="row between"><h2 id="chiffres">L'affaire</h2></div>
+    <dl class="kv"><dt>Montant HT</dt><dd><b>{{ a.montant|euros:0 }}</b></dd>
+      <dt>Probabilité</dt><dd>{{ a.proba }} %{% if a.en_cours and a.probabilite is None %} <span class="muted">(par défaut)</span>{% endif %}</dd>
+      <dt>Pondéré</dt><dd>{{ a.pondere|euros:0 }}</dd>
+      <dt>Signature prévue</dt><dd>{% if a.signature_prevue %}{{ a.signature_prevue|date:"d/m/Y" }}{% if a.en_cours and a.signature_prevue < aujourd_hui %} <span class="retard">dépassée</span>{% endif %}{% else %}<span class="muted">à fixer</span>{% endif %}</dd>
+      <dt>Responsable</dt><dd>{{ a.responsable.get_full_name|default:a.responsable.username|default:"—" }}</dd>
+      {% if a.en_cours %}<dt>Dans l'étape</dt><dd>depuis {{ a.jours_dans_etape }} j</dd>{% endif %}</dl>
+    <details class="modifier"><summary>Modifier</summary>
+      <form method="post" action="{{ act }}">{% csrf_token %}<input type="hidden" name="quoi" value="modifier">
+        <label class="f">Ce qui est vendu<input type="text" name="intitule" value="{{ a.intitule }}" maxlength="200"></label>
+        <label class="f">Montant HT (€)<input type="text" inputmode="decimal" name="montant" value="{{ a.montant|floatformat:0 }}"></label>
+        <label class="f">Probabilité (%, vide = par défaut)<input type="number" min="0" max="100" name="probabilite" value="{{ a.probabilite|default_if_none:'' }}"></label>
+        <label class="f">Signature prévue<input type="date" name="signature" value="{{ a.signature_prevue|date:'Y-m-d' }}"></label>
+        <label class="f">Responsable<select name="responsable">{% for u in personnes %}<option value="{{ u.pk }}" {% if u == a.responsable %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select></label>
+        <button class="btn sm">Enregistrer</button></form></details></section>
+
+  <section class="card" aria-labelledby="devis"><h2 id="devis">Devis</h2>
+    {% if a.devis_date %}<dl class="kv"><dt>Numéro</dt><dd>{{ a.devis_numero|default:"—" }}</dd><dt>Envoyé le</dt><dd>{{ a.devis_date|date:"d/m/Y" }}</dd><dt>Montant HT</dt><dd>{{ a.devis_montant|euros:0 }}</dd></dl>
+      <p class="small muted" style="margin:8px 0 0">Émis dans votre outil de facturation. Ici, il est seulement référencé.</p>
+    {% else %}<p class="small muted">Pas encore de devis. Notez sa référence quand il part : l'affaire passera en « Devis envoyé ».</p>{% endif %}
+    <details class="modifier" {% if not a.devis_date and a.etape == 'prop' %}open{% endif %}><summary>{% if a.devis_date %}Nouveau devis{% else %}Noter le devis envoyé{% endif %}</summary>
+      <form method="post" action="{{ act }}">{% csrf_token %}<input type="hidden" name="quoi" value="devis">
+        <label class="f">Numéro<input type="text" name="numero" maxlength="40" placeholder="D-2026-118"></label>
+        <label class="f">Envoyé le<input type="date" name="le" value="{% now 'Y-m-d' %}"></label>
+        <label class="f">Montant HT (€, vide = montant de l'affaire)<input type="text" inputmode="decimal" name="montant"></label>
+        <button class="btn sm">Enregistrer le devis</button></form></details></section>
+
+  <section class="card" aria-labelledby="ct"><h2 id="ct">Contact</h2>
+    {% if contact %}<p style="margin:0"><b>{% if contact.role == 'standard' %}Standard{% else %}{{ contact.nom_complet }}{% endif %}</b>{% if contact.fonction %}, {{ contact.fonction|lower }}{% endif %}</p>
+      <p class="small" style="margin:4px 0 0">{% if contact.telephone %}<a class="tel" href="tel:{{ contact.telephone|cut:' ' }}">{{ contact.telephone }}</a>{% endif %}{% if contact.telephone and contact.email %} · {% endif %}{% if contact.email %}{{ contact.email }}{% endif %}</p>
+    {% else %}<p class="small muted" style="margin:0">Aucun contact. <a href="{% url 'prospection:compte' a.compte.pk %}#contacts">Ajoutez-le sur la fiche</a>.</p>{% endif %}</section>
+</div>
+</div>
+{% endblock %}

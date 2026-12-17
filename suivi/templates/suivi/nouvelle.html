@@ -1,0 +1,23 @@
+{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% block titre %}Nouvelle affaire{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub"><a href="{% url 'suivi:pipeline' %}">Affaires</a></div><h1>Nouvelle affaire{% if compte %} : {{ compte.nom }}{% endif %}</h1></div></div>
+<form method="post" class="card form-affaire">{% csrf_token %}
+  {% if compte %}<input type="hidden" name="compte" value="{{ compte.pk }}">
+  {% else %}<label class="f">Établissement<select name="compte" required><option value="">Choisissez…</option>{% for c in candidats %}<option value="{{ c.pk }}" {% if post.compte == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.nom }}{% if c.ville %} · {{ c.ville }}{% endif %} ({{ c.statut }})</option>{% endfor %}</select>
+    <span class="aide">Fiches en RDV fixé, en contact, ayant répondu ou clientes. Pour une autre, ouvrez sa fiche et créez l'affaire depuis là.</span></label>{% endif %}
+  <div class="champs">
+    <label class="f grand">Ce qui est vendu<input type="text" name="intitule" required maxlength="200" value="{{ post.intitule }}" placeholder="SST initial, 2 groupes"></label>
+    <label class="f">Montant HT estimé (€)<input type="text" inputmode="decimal" name="montant" value="{{ post.montant }}" placeholder="3 600"></label>
+    <label class="f">Signature prévue<input type="date" name="signature" value="{{ post.signature }}"></label>
+  </div>
+  <fieldset class="prochaine"><legend>Prochaine action</legend>
+    <p class="small muted">Obligatoire : c'est ce qui fait avancer l'affaire. Elle apparaîtra dans Ma journée à sa date.</p>
+    <div class="champs">
+      <label class="f grand">Action<input type="text" name="action_titre" required maxlength="200" value="{{ post.action_titre }}" placeholder="Envoyer le devis"></label>
+      <label class="f">Type<select name="action_type">{% for k, l in types %}<option value="{{ k }}" {% if post.action_type == k or not post.action_type and k == 'email' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label class="f">Le<input type="date" name="action_le" required value="{% if post.action_le %}{{ post.action_le }}{% else %}{{ demain|date:'Y-m-d' }}{% endif %}"></label>
+    </div></fieldset>
+  <div class="row"><button class="btn">Créer l'affaire</button><a class="btn ghost" href="{% if compte %}{% url 'prospection:compte' compte.pk %}{% else %}{% url 'suivi:pipeline' %}{% endif %}">Annuler</a></div>
+</form>
+{% endblock %}

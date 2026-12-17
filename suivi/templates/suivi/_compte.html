@@ -1,0 +1,7 @@
+{% load prospection_tags %}{% with affs=c.affaires.all %}
+<section class="card affaires-fiche{% if not affs and c.statut == 'RDV fixé' %} nudge{% endif %}" aria-labelledby="t-aff">
+  <div class="row between"><h2 id="t-aff">Affaires</h2>{% if affs %}<a class="small" href="{% url 'suivi:nouvelle' %}?compte={{ c.pk }}">Nouvelle affaire</a>{% endif %}</div>
+  {% for a in affs %}<a class="aff-ligne" href="{% url 'suivi:affaire' a.pk %}"><span><b>{{ a.intitule }}</b><br><span class="small muted">{{ a.get_etape_display }}{% if a.en_cours %} · {{ a.proba }} %{% endif %}</span></span><span class="m">{{ a.montant|euros:0 }}</span></a>
+  {% empty %}{% if c.statut == 'RDV fixé' %}<p class="small" style="margin:6px 0 10px">Rendez-vous fixé : créez l'affaire pour suivre le devis et la signature.</p><a class="btn sm" href="{% url 'suivi:nouvelle' %}?compte={{ c.pk }}">Créer l'affaire</a>
+  {% else %}<p class="small muted" style="margin:0">Aucune affaire. <a href="{% url 'suivi:nouvelle' %}?compte={{ c.pk }}">En créer une</a></p>{% endif %}{% endfor %}
+</section>{% endwith %}

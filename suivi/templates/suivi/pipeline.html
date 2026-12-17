@@ -1,0 +1,54 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Affaires{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub">Affaires en cours{% if personne %} de {{ personne.first_name|default:personne.username }}{% endif %}</div><h1>Pipeline</h1></div>
+  <div class="row">
+    <nav class="seg-f" aria-label="Responsable"><a href="?" {% if not qui %}aria-current="true"{% endif %}>Tous</a>{% for u in personnes %}<a href="?qui={{ u.pk }}" {% if personne == u %}aria-current="true"{% endif %}>{{ u.first_name|default:u.username }}</a>{% endfor %}</nav>
+    <a class="btn" href="{% url 'suivi:nouvelle' %}">Nouvelle affaire</a></div></div>
+
+{% if p.nb %}
+<p class="resume-p"><span><b>{{ p.total|euros:0 }}</b> en cours</span><span><b>{{ p.pondere|euros:0 }}</b> pondéré</span>
+  {% if p.a_relancer %}<a href="{% url 'suivi:equipe' %}"><b>{{ p.a_relancer }}</b> affaire{{ p.a_relancer|pluralize }} sans action à jour</a>{% else %}<span>Toutes les affaires ont une action à jour.</span>{% endif %}</p>
+<div class="kan" id="kan">
+  {% for col in p.colonnes %}
+  <section class="col" data-etape="{{ col.cle }}" aria-label="{{ col.libelle }}">
+    <header><b>{{ col.libelle }}</b><div class="small muted row between"><span>{{ col.affaires|length }} · {{ col.total|euros:0 }}</span><span>{{ col.probabilite }} %</span></div></header>
+    {% for a in col.affaires %}
+    <a class="aff" href="{% url 'suivi:affaire' a.pk %}" draggable="true" data-id="{{ a.pk }}">
+      <span class="n">{{ a.compte.nom }}</span><span class="small muted">{{ a.intitule }}</span>
+      <span class="l"><span class="m">{{ a.montant|euros:0 }}</span><span class="small muted">{% if a.signature_prevue %}signature {{ a.signature_prevue|date:"d/m" }}{% endif %} {% initiales a.responsable %}</span></span>
+      <span class="act {{ a.etat.code }}">{{ a.etat.texte }}</span>
+    </a>
+    {% empty %}<p class="small muted vide">Aucune affaire.</p>{% endfor %}
+  </section>
+  {% endfor %}
+</div>
+<div class="row small">{% if p.gagnees %}<span class="chip ok">Gagnées ce mois : {{ p.gagnees|length }} · {{ p.gagnees_total|euros:0 }}</span>{% endif %}{% if p.perdues %}<span class="chip">Perdues ce mois : {{ p.perdues|length }}</span>{% endif %}
+  <span class="muted">Glissez une affaire vers une autre colonne pour changer son étape, ou ouvrez-la.</span></div>
+{% else %}
+<div class="card vide-grand"><h2>Aucune affaire en cours{% if personne %} pour {{ personne.first_name|default:personne.username }}{% endif %}</h2>
+  <p>Une affaire naît d'un rendez-vous. Passez une fiche en « RDV fixé » et créez l'affaire depuis la fiche, ou créez-la ici.</p>
+  <div class="row"><a class="btn" href="{% url 'suivi:nouvelle' %}">Nouvelle affaire</a><a class="btn ghost" href="{% url 'prospection:prospects' %}?statut=RDV fixé">Voir les fiches en RDV fixé</a></div>
+  {% if p.gagnees %}<p class="small muted" style="margin-top:12px">{{ p.gagnees|length }} affaire{{ p.gagnees|pluralize }} gagnée{{ p.gagnees|pluralize }} ce mois-ci, pour {{ p.gagnees_total|euros:0 }}.</p>{% endif %}</div>
+{% endif %}
+<form id="deplacer" method="post" hidden>{% csrf_token %}<input type="hidden" name="quoi" value="etape"><input type="hidden" name="etape"><input type="hidden" name="retour" value="{{ request.get_full_path }}"></form>
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  var f = document.getElementById('deplacer'); if (!f) return;
+  document.querySelectorAll('.aff[draggable]').forEach(function(c){
+    c.addEventListener('dragstart', function(e){ e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('glisse'); });
+    c.addEventListener('dragend', function(){ c.classList.remove('glisse'); });
+  });
+  document.querySelectorAll('.col').forEach(function(col){
+    col.addEventListener('dragover', function(e){ e.preventDefault(); col.classList.add('survol'); });
+    col.addEventListener('dragleave', function(){ col.classList.remove('survol'); });
+    col.addEventListener('drop', function(e){
+      e.preventDefault(); col.classList.remove('survol');
+      var id = e.dataTransfer.getData('text/plain'); if (!id) return;
+      if (document.querySelector('.aff[data-id="'+id+'"]').closest('.col') === col) return;
+      f.action = '/suivi/affaire/' + id + '/action/'; f.etape.value = col.dataset.etape; f.submit();
+    });
+  });
+})();
+</script>{% endblock %}

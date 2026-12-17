@@ -52,7 +52,7 @@ Maquette fonctionnelle : [`maquette.html`](maquette.html) (données fictives).
 - Pas de collecte automatisée de LinkedIn (voir 3.1.3).
 - Pas d'envoi de masse : plafond quotidien par boîte d'envoi, jours ouvrés uniquement.
 - Pas de prospection vers des particuliers (B2C).
-- **Pas de devis, de facturation ni de trésorerie** : c'est le rôle de l'outil de facturation existant (relié à Penny Line), alimenté par le CRM. L'agent affiche seulement un potentiel estimé à partir des tarifs du catalogue.
+- **Pas d'émission de devis ni de facture, pas de comptabilité** : c'est le rôle de l'outil de facturation existant (relié à Penny Line). Le module de suivi commercial (3.20) **référence** les devis (numéro, date, montant) et, au lot 2, lira les factures exportées de Pennylane pour le pilotage.
 - **Pas de planification ni de charge des formateurs** : c'est le rôle de Planif ST et de l'optimiseur de tournées. L'agent peut seulement lire les sessions planifiées (3.14.6).
 
 ---
@@ -514,6 +514,20 @@ Détail et sources : [COMPARATIF.md](COMPARATIF.md).
 **Écarté en v0.6** (déjà couvert par nos outils) : proposition chiffrée et devis, TVA, rentabilité, prévisions de chiffre d'affaires (outil de facturation relié à Penny Line, via le CRM) ; capacité et charge des formateurs (Planif ST, optimiseur de tournées).
 
 Tables ajoutées : `ColonneIA` (liste, question, prompt, source, actif) et `ValeurIA` (colonne, compte, valeur, source, calculee_le).
+
+### 3.20 Suivi commercial (module `suivi/`) — v0.8, lot 1 livré
+
+Validé le 17/12/2026 (proposition et maquettes cliquables). Module séparé de `prospection/`, branché sur ses fiches, contacts, activités et tâches, sans les dupliquer. Pensé pour être repris tel quel par le CRM interne.
+
+| Lot | Contenu | État |
+|---|---|---|
+| **1. Accès et affaires** | Un accès par personne, **mêmes droits pour tous** (Matthieu et Steven) ; pipeline en colonnes (glisser-déposer, filtre par personne) ; fiche affaire : étape, probabilité (par défaut selon l'étape, ajustable), montant, signature prévue, devis référencé, **prochaine action obligatoire** (enregistrée comme tâche, donc visible dans Ma journée), fil d'activité repris de la fiche ; gagnée → fiche « Client » ; perdue (motif obligatoire) → fiche « Pas maintenant », reprise à 11 mois ; création depuis la fiche, mise en avant quand elle est en « RDV fixé » ; écran Équipe (compteurs par personne, fil d'activité, affaires à surveiller) | Livré |
+| **2. Chiffres et pilotage** | Import de l'export Pennylane (factures clients : CA, échéances, impayés) ; budget annuel et charges fixes ; mois, cumul, M-1, N-1, écart au budget, prévision ; impayés et relances graduées (7, 21, 45 j) ; trésorerie estimée à 8 semaines ; écran Pilotage et liste « À décider » ; résumé du lundi | À faire |
+| **3. Automatismes** | Lecture de captures par l'IA (toujours validée), API Pennylane en lecture seule, passerelle vers le CRM interne, taux de signature recalculés | À faire |
+
+**Étapes** : Qualifiée 10 % → Proposition à faire 25 % → Devis envoyé 50 % → Négociation 75 % → Gagnée 100 % / Perdue 0 %. Noter un devis fait passer l'affaire en « Devis envoyé ».
+
+Table ajoutée : `Affaire` (compte, intitulé, montant, étape, probabilité, signature prévue, responsable, prochaine tâche, devis : numéro, date, montant ; motif de perte, dates d'étape et de clôture).
 
 ---
 

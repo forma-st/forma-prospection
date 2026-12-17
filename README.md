@@ -5,6 +5,12 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
 ## Ce que fait l'outil
 
 - **Ma journée** : d'abord les urgences (réponses, e-mails à valider), puis la **feuille d'appels** du jour (numéro cliquable, échanges passés, résultat noté en un clic sans quitter la page, rappel calé sur un jour ouvré), puis les autres actions (relances de recyclage, prospects A). *Fait* / *Demain* et objectif du jour, appels notés compris.
+- **Suivi commercial** (module `suivi/`, lot 1) :
+  - **Affaires** : pipeline en colonnes (Qualifiée, Proposition à faire, Devis envoyé, Négociation), montant, montant pondéré, filtre par personne, glisser-déposer pour changer d'étape ;
+  - fiche affaire : probabilité, signature prévue, devis référencé (émis dans l'outil de facturation), prochaine action obligatoire qui arrive dans Ma journée, fil d'activité repris de la fiche ;
+  - gagnée : la fiche passe « Client » ; perdue (avec motif) : la fiche revient en prospection dans 11 mois ;
+  - **Équipe** : appels notés, RDV, devis et montant signé par personne, fil d'activité de la semaine ou du mois, affaires à surveiller ;
+  - un accès par personne, avec les mêmes droits : `bash deploy/ajouter_utilisateur.sh steven Steven`.
 - **Prospects et fiche** :
   - score sur 100 (adéquation, intention, accessibilité) et palier A / B / C, avec l'explication en une phrase ;
   - besoin estimé : SST à former, manutention, exercices d'évacuation, potentiel ;
@@ -110,6 +116,13 @@ prospection/
     linkedin.py         option LinkedIn (OAuth, publication, plafonds)
     formao.py           lien facultatif avec FORM'AO
   management/commands/  prospection_quotidienne, charger_demo_prospection
+suivi/                  suivi commercial (lot 1) : réutilise Compte, Activite, Tache de prospection
+  models.py             Affaire (devis seulement référencé)
+  regles.py             étapes, probabilités, motifs de perte
+  services/
+    affaires.py         création, étapes, devis, prochaine action, pipeline
+    activite.py         fil d'activité de l'équipe, compteurs par personne, à surveiller
+  management/commands/  ajouter_utilisateur (mêmes droits pour tous)
 deploy/                 installation interne (Mac / Linux), démarrage, sauvegarde, mise à jour
 docs/                   cahier des charges, comparatif, maquette, API FORM'AO, kit d'intégration
 ```
