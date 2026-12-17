@@ -27,12 +27,12 @@
 
 <div class="grid g2">
   <section class="card" aria-labelledby="t-mois"><h2 id="t-mois">Facturé par mois, {{ t.annee }}</h2>
-    <div class="histo" role="list">{% for b in t.barres %}
+    <div class="barres-mois" role="list">{% for b in t.barres %}
       <a role="listitem" class="mo{% if b.mois == t.mois %} sel{% endif %}{% if b.futur %} futur{% endif %}" href="{% avec mois=b.mois %}"
          aria-label="{{ b.court }} : {{ b.r|euros:0 }} facturé{% if b.bu %}, budget {{ b.bu|euros:0 }}{% endif %}, {{ t.annee|add:-1 }} : {{ b.n1|euros:0 }}">
         <i class="n1" style="height:{{ b.h_n1 }}%"></i><i class="r{% if b.partiel %} part{% endif %}" style="height:{{ b.h_r }}%"></i>
         {% if b.bu %}<span class="bu" style="bottom:{{ b.h_bu }}%"></span>{% endif %}</a>{% endfor %}</div>
-    <div class="histo-x" aria-hidden="true">{% for b in t.barres %}<span>{{ b.court }}</span>{% endfor %}</div>
+    <div class="barres-mois-x" aria-hidden="true">{% for b in t.barres %}<span>{{ b.court }}</span>{% endfor %}</div>
     <div class="leg small"><span class="a">{{ t.annee }}</span><span class="b">{{ t.annee|add:-1 }}</span>{% if t.a_budget %}<span class="c">Budget</span>{% endif %}</div>
     <p class="small muted" style="margin:4px 0 0">Cliquez sur un mois pour l'afficher. Total {{ t.annee }} : {{ t.total_annee|euros:0 }}{% if t.budget_annee %} pour un budget de {{ t.budget_annee|euros:0 }}{% endif %}.</p>
   </section>

@@ -35,6 +35,15 @@
       <button class="btn">Planifier</button></form>
   </section>
   {% endif %}
+  <section class="card decouverte" id="decouverte" aria-labelledby="t-dec"><div class="row between"><h2 id="t-dec">Découverte</h2><span class="small {% if bebedc_rempli == 6 %}ok-t{% else %}muted{% endif %}">{{ bebedc_rempli }} rubrique{{ bebedc_rempli|pluralize }} sur 6</span></div>
+    <div class="prog" aria-hidden="true"><i style="width:{% widthratio bebedc_rempli 6 100 %}%"></i></div>
+    {% if bebedc_rempli %}<dl class="kv bebedc-vue">{% for k, lettre, titre, quoi, qs, val in bebedc %}{% if val %}<dt><span class="lettre" aria-hidden="true">{{ lettre }}</span>{{ titre }}</dt><dd>{{ val|linebreaksbr }}</dd>{% endif %}{% endfor %}</dl>{% endif %}
+    <details class="modifier" {% if bebedc_rempli == 0 and a.en_cours %}open{% endif %}><summary>{% if bebedc_rempli %}Compléter la découverte{% else %}Remplir pendant le rendez-vous{% endif %}</summary>
+      <form method="post" action="{{ act }}" class="bebedc-form">{% csrf_token %}<input type="hidden" name="quoi" value="decouverte">
+        {% for k, lettre, titre, quoi, qs, val in bebedc %}<label class="f"><span><span class="lettre" aria-hidden="true">{{ lettre }}</span>{{ titre }} <span class="muted small">{{ quoi }}</span></span>
+          <textarea name="{{ k }}" rows="2" placeholder="{{ qs.0 }}">{{ val }}</textarea></label>{% endfor %}
+        <div class="row between"><a class="small" href="{% url 'suivi:guide' %}?onglet=decouvrir" target="_blank" rel="noopener">Toutes les questions à poser</a><button class="btn sm">Enregistrer la découverte</button></div></form></details></section>
+
   <section class="card" aria-labelledby="fil"><div class="row between"><h2 id="fil">Fil d'activité</h2><span class="small muted">repris de la fiche, rien à ressaisir</span></div>
     <form method="post" action="{{ act }}" class="row note-rapide">{% csrf_token %}<input type="hidden" name="quoi" value="note"><label class="sr" for="note">Note</label><input type="text" id="note" name="texte" placeholder="Ajouter une note : compte rendu, objection, accord…" required><button class="btn sm ghost">Ajouter</button></form>
     <ul class="fil">{% for x in fil %}<li class="{{ x.type }}"><span class="quand">{{ x.cree_le|date:"d/m" }}</span><span class="chip">{{ x.get_type_display }}</span><span class="txt">{{ x.texte|truncatechars:280 }}{% if x.utilisateur %} <span class="muted">({{ x.utilisateur.first_name|default:x.utilisateur.username }})</span>{% endif %}</span></li>
@@ -69,6 +78,13 @@
         <label class="f">Envoyé le<input type="date" name="le" value="{% now 'Y-m-d' %}"></label>
         <label class="f">Montant HT (€, vide = montant de l'affaire)<input type="text" inputmode="decimal" name="montant"></label>
         <button class="btn sm">Enregistrer le devis</button></form></details></section>
+
+  {% if a.en_cours %}<section class="card aide-etape" aria-labelledby="t-aide"><h2 id="t-aide">À cette étape</h2>
+    {% if aide == 'decouvrir' %}<p class="small">Avant tout devis, faites parler le client : besoin, échéance, qui décide. Remplissez la découverte au fur et à mesure.</p>
+    {% elif aide == 'argumenter' %}<p class="small">Construisez la proposition avec ses mots à lui. Un argument : ce que c'est, ce que ça change pour lui, la preuve.</p>
+    {% elif aide == 'negocier' %}<p class="small">Ne coupez pas la poire en deux : chaque geste contre une contrepartie. Commencez par résumer sa situation jusqu'au « c'est exactement ça ».</p>
+    {% else %}<p class="small">Relance du devis : posez une question qui appelle un « non ». « Avez-vous renoncé au projet ? » obtient plus de réponses qu'un « Avez-vous pu regarder ? ».</p>{% endif %}
+    <a class="btn sm sec" href="{% url 'suivi:guide' %}?onglet={{ aide }}">Ouvrir le guide</a></section>{% endif %}
 
   <section class="card" aria-labelledby="ct"><h2 id="ct">Contact</h2>
     {% if contact %}<p style="margin:0"><b>{% if contact.role == 'standard' %}Standard{% else %}{{ contact.nom_complet }}{% endif %}</b>{% if contact.fonction %}, {{ contact.fonction|lower }}{% endif %}</p>

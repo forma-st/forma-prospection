@@ -1,4 +1,4 @@
-{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
 {% block titre %}Ma journée{% endblock %}
 {% block contenu %}
 {% url 'prospection:journee' as ici %}
@@ -27,7 +27,7 @@
     <article class="appel{% if forloop.first %} en-cours{% endif %}" aria-label="{{ x.compte.nom }}">
       <div class="ligne">
         <span class="tier {{ x.compte.palier }}" title="Palier {{ x.compte.palier }}, score {{ x.compte.score }}">{{ x.compte.palier }}</span>
-        <div class="qui"><a class="nom" href="{% url 'prospection:compte' x.compte.pk %}">{{ x.compte.nom }}</a>{% if x.compte.ville %}<span class="muted"> · {{ x.compte.ville }}</span>{% endif %}
+        <div class="appelant"><a class="nom" href="{% url 'prospection:compte' x.compte.pk %}">{{ x.compte.nom }}</a>{% if x.compte.ville %}<span class="muted"> · {{ x.compte.ville }}</span>{% endif %}
           {% if x.motif %}<div class="motif">{{ x.motif }}</div>{% endif %}
           <div class="small muted">{% if x.contact %}{{ x.contact }}{% if x.fonction %}, {{ x.fonction|lower }}{% endif %}{% else %}Standard{% endif %}{% if x.tentatives %} · {{ x.tentatives|add:1 }}<sup>e</sup> tentative{% endif %}{% if x.retard > 2 %} · <span class="retard">prévu il y a {{ x.retard }} j</span>{% endif %}</div></div>
         {% if x.tel_lien %}<a class="numero" href="{{ x.tel_lien }}">{% icone 'appel' %}{{ x.tel }}</a>
@@ -72,8 +72,14 @@
 </div>
 
 <aside class="grid" style="gap:16px;align-content:start">
+  {% aides_vente as av %}
   <div class="card"><div class="row between"><h2>Objectif du jour</h2><b>{{ faites }} / {{ objectif }}</b></div><div class="prog" style="margin-top:8px"><i style="width:{{ pct }}%"></i></div>
     <p class="small muted" style="margin:8px 0 0">Appels notés et actions faites comptent. {{ nb_actifs }} prospects actifs, dont {{ nb_a }} en palier A.</p></div>
+  {% if av.maintenant %}<div class="card creneau"><h2>En ce moment : {{ av.maintenant.2|lower }}</h2><p class="small" style="margin:4px 0 0">{{ av.maintenant.0 }} – {{ av.maintenant.1 }}. {{ av.maintenant.3 }}</p>
+    <a class="small" href="{% url 'suivi:guide' %}?onglet=journee">Voir la journée type</a></div>{% endif %}
+  <section class="card objections-courtes" aria-labelledby="t-objc"><div class="row between"><h2 id="t-objc">Une objection ?</h2><a class="small" href="{% url 'suivi:guide' %}">Guide complet</a></div>
+    {% for o in av.objections %}<details><summary>{{ o.objection }}</summary><p class="small">{{ o.court }}</p>
+      <form method="post" action="{% url 'suivi:objection' %}">{% csrf_token %}<input type="hidden" name="cle" value="{{ o.cle }}"><input type="hidden" name="retour" value="{{ ici }}"><button class="lien small">Noter que je l'ai entendue</button></form></details>{% endfor %}</section>
   {% if sans_appel and appels %}<div class="card nudge"><h2>{{ sans_appel }} fiche{{ sans_appel|pluralize }} sans appel prévu</h2>
     <p class="small" style="margin:6px 0 10px">Elles n'apparaîtront pas dans vos appels tant qu'aucun n'est planifié.</p>
     <form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="a_qualifier" value="1"><input type="hidden" name="retour" value="{{ ici }}">

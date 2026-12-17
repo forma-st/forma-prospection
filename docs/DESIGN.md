@@ -42,6 +42,9 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 | Champ | `label.f` > `input` | Libellé au-dessus, toujours |
 | Étapes | `.etapes-aff` / `.paliers-f` | Progression connue (étapes d'affaire, relances) |
 | Initiales | `{% initiales user %}` (`.qui[data-n]`) | Qui a fait quoi |
+| Lettre repère | `.lettre` | Initiale d'une méthode (BEBEDC, SONCAS, CAP) |
+| Phrases à dire | `dl.dire` (`dt` court + `dd`) | Objections, techniques : « Accueillir / Demander », « Comment / Exemple » |
+| Classement | `ol.classement` (libellé + `b` nombre) | Petits palmarès (objections de la semaine) |
 
 ## 5. Mise en page
 
@@ -73,7 +76,7 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 
 ## 8. Consignes pour l'agent
 
-- Réutiliser une classe existante avant d'en créer une ; toute nouvelle classe va dans `app.css`, groupée par module, avec ses variantes sombres si elle utilise une couleur.
+- Réutiliser une classe existante avant d'en créer une. Avant d'en créer une, chercher son nom dans `app.css` et les gabarits : une classe générique (`.qui`, `.histo`) déjà prise ailleurs déforme l'autre écran. Préférer un nom propre au composant (`.barres-mois`, `.appelant`) ; toute nouvelle classe va dans `app.css`, groupée par module, avec ses variantes sombres si elle utilise une couleur.
 - Jamais de couleur, taille ou rayon en dur hors de cette échelle.
 - Textes : français, vouvoiement, phrases courtes, pas de jargon technique.
 - Vérifier chaque écran rendu (capture) en clair, en sombre et à 375 px avant de livrer ; l'état vide aussi.

@@ -1,0 +1,81 @@
+{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% block titre %}Guide de vente{% endblock %}
+{% block contenu %}
+{% url 'suivi:guide' as ici %}
+<div class="top"><div class="t"><div class="sub">Suivi commercial</div>
+  <h1>Guide de vente</h1>
+  <p class="resume">La méthode à garder sous les yeux pendant un appel ou un rendez-vous.</p></div></div>
+
+<nav class="tabs guide-tabs" aria-label="Rubriques du guide">{% for k, l in onglets %}<a href="?onglet={{ k }}" class="{% if onglet == k %}on{% endif %}" {% if onglet == k %}aria-current="page"{% endif %}>{{ l }}</a>{% endfor %}</nav>
+
+{% if onglet == 'objections' %}
+<div class="grid g2">
+<section aria-labelledby="t-obj"><h2 id="t-obj" class="sr">Objections fréquentes</h2>
+  <label class="f filtre-obj"><span class="sr">Filtrer</span><input type="search" id="filtre-obj" placeholder="Filtrer : budget, prestataire, direction…" autocomplete="off"></label>
+  <p class="small muted guide-fil">Le même fil à chaque fois : accueillir sans contredire, nommer ce que vous entendez, poser une question ouverte. Puis se taire.</p>
+  <div class="objections">{% for o in v.OBJECTIONS %}
+  <article class="card objection" id="obj-{{ o.cle }}" data-texte="{{ o.objection|lower }} {{ o.comprendre|lower }}">
+    <h3>{{ o.objection }}</h3>
+    <p class="small muted">{{ o.comprendre }}</p>
+    <dl class="dire"><dt>Accueillir</dt><dd>{{ o.reponse }}</dd><dt>Demander</dt><dd>{{ o.question }}</dd></dl>
+    <form method="post" action="{% url 'suivi:objection' %}" class="pied">{% csrf_token %}<input type="hidden" name="cle" value="{{ o.cle }}"><input type="hidden" name="retour" value="{{ ici }}?onglet=objections#obj-{{ o.cle }}">
+      <button class="btn sm ghost">Je l'ai entendue aujourd'hui</button></form>
+  </article>{% endfor %}</div>
+  <p class="small muted" id="obj-vide" hidden>Aucune objection ne correspond. Notez-la dans le fil de l'affaire : on l'ajoutera au guide.</p>
+</section>
+<aside class="grid" style="gap:16px;align-content:start">
+  <section class="card" aria-labelledby="t-sem"><h2 id="t-sem">Entendues cette semaine</h2>
+    {% if semaine %}<ol class="classement">{% for o in semaine %}<li><a href="#obj-{{ o.cle }}">{{ o.objection }}</a><b>{{ o.n }}</b></li>{% endfor %}</ol>
+      <p class="small muted" style="margin:8px 0 0">Vendredi, 20 minutes de jeu de rôle sur les deux premières.</p>
+    {% else %}<p class="small muted" style="margin:0">Rien de noté depuis 7 jours. Après un appel, cliquez sur « Je l'ai entendue » : le jeu de rôle du vendredi partira de là.</p>{% endif %}</section>
+  {% if mois %}<section class="card" aria-labelledby="t-mois"><h2 id="t-mois">Sur 30 jours</h2>
+    <ol class="classement">{% for o in mois %}<li><span>{{ o.objection }}</span><b>{{ o.n }}</b></li>{% endfor %}</ol></section>{% endif %}
+</aside>
+</div>
+
+{% elif onglet == 'decouvrir' %}
+<p class="intro-guide">La découverte se fait en rendez-vous ou au téléphone, avant tout devis. Six rubriques, à remplir dans chaque affaire : <b>B</b>esoin, <b>E</b>nvironnement, <b>B</b>udget, <b>É</b>chéance, <b>D</b>écideurs, <b>C</b>oncurrence. Notez les mots du client, pas votre interprétation.</p>
+<div class="grid g2e bebedc-guide">{% for k, lettre, titre, quoi, questions in v.BEBEDC %}
+  <section class="card" aria-labelledby="d-{{ k }}"><h2 id="d-{{ k }}"><span class="lettre" aria-hidden="true">{{ lettre }}</span>{{ titre }}</h2>
+    <p class="small muted">{{ quoi }}</p>
+    <ul class="questions">{% for q in questions %}<li>{{ q }}</li>{% endfor %}</ul></section>
+{% endfor %}</div>
+
+{% elif onglet == 'negocier' %}
+<p class="intro-guide">Neuf réflexes pour les rendez-vous, les relances de devis et les discussions de prix. {{ v.SOURCE_NEGOCIATION }}</p>
+<div class="negos">{% for titre, phrase, comment, exemple in v.NEGOCIATION %}
+  <section class="card nego" aria-labelledby="n-{{ forloop.counter }}"><h2 id="n-{{ forloop.counter }}">{{ titre }}</h2>
+    <p>{{ phrase }}</p>
+    <dl class="dire"><dt>Comment</dt><dd>{{ comment }}</dd><dt>Exemple</dt><dd>{{ exemple }}</dd></dl></section>
+{% endfor %}</div>
+
+{% elif onglet == 'argumenter' %}
+<div class="grid g2e">
+<section class="card" aria-labelledby="t-soncas"><h2 id="t-soncas">SONCAS : ce qui motive votre interlocuteur</h2>
+  <p class="small muted">Repérez une ou deux motivations pendant la découverte, puis choisissez vos arguments.</p>
+  <div class="tw"><table><thead><tr><th scope="col">Motivation</th><th scope="col">On l'entend quand…</th><th scope="col">Argument FORMA'ST</th></tr></thead>
+  <tbody>{% for l, nom, signe, arg in v.SONCAS %}<tr><th scope="row"><span class="lettre" aria-hidden="true">{{ l }}</span>{{ nom }}</th><td>{{ signe }}</td><td>{{ arg }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card" aria-labelledby="t-cap"><h2 id="t-cap">CAP : un argument en trois temps</h2>
+  <p class="small muted">Chaque argument dit ce que c'est, ce que ça change pour le client, et le prouve.</p>
+  <dl class="cap">{% for l, nom, quoi, ex in v.CAP %}<dt><span class="lettre" aria-hidden="true">{{ l }}</span>{{ nom }} <span class="muted small">{{ quoi }}</span></dt><dd>{{ ex }}</dd>{% endfor %}</dl>
+  <p class="small muted" style="margin:8px 0 0">Une preuve se vérifie : une référence citable de votre profil, un chiffre réel. Sinon, on n'en met pas.</p></section>
+</div>
+
+{% else %}
+<div class="grid g2">
+<section class="card" aria-labelledby="t-jt"><h2 id="t-jt">Une journée type</h2>
+  <ol class="routine">{% for debut, fin, ou, quoi in v.ROUTINE %}<li><span class="h">{{ debut }}</span><div><b>{{ ou }}</b><span class="small">{{ quoi }}</span></div></li>{% endfor %}</ol>
+  <p class="small muted" style="margin:8px 0 0">Repère : 8 actions par jour, dont au moins 5 appels. Bloquez les créneaux d'appels dans l'agenda.</p></section>
+<aside class="grid" style="gap:16px;align-content:start">
+  <section class="card" aria-labelledby="t-rit"><h2 id="t-rit">Chaque semaine</h2>
+    <dl class="kv">{% for j, duree, quoi in v.RITUELS %}<dt>{{ j }}<br><span class="muted small">{{ duree }}</span></dt><dd>{{ quoi }}</dd>{% endfor %}</dl></section>
+  <section class="card" aria-labelledby="t-form"><h2 id="t-form">Pour progresser</h2>
+    <ul class="questions">{% for t, d in v.FORMATIONS %}<li><b>{{ t }}.</b> {{ d }}</li>{% endfor %}</ul></section>
+</aside>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+(function(){var f=document.getElementById('filtre-obj');if(!f)return;var cartes=document.querySelectorAll('.objection'),vide=document.getElementById('obj-vide');
+f.addEventListener('input',function(){var q=f.value.trim().toLowerCase(),n=0;cartes.forEach(function(c){var ok=!q||c.dataset.texte.indexOf(q)>=0;c.hidden=!ok;if(ok)n++;});vide.hidden=n>0;});})();
+</script>{% endblock %}

@@ -13,9 +13,9 @@ from prospection.models import Activite, Compte, Tache
 from prospection.services.imports import lire_fichier
 from prospection.views import _ctx, _retour_sur
 
-from . import regles
+from . import regles, vente
 from .models import Affaire, Budget, ChargeFixe, Facture, ImportFactures, ReglagesSuivi, Solde
-from .services import activite, affaires, factures, impayes
+from .services import activite, affaires, factures, impayes, objections
 from .services import chiffres as chiffres_service
 from .services import pilotage as pilotage_service
 
@@ -89,6 +89,8 @@ def affaire(request, pk):
         motifs=regles.MOTIFS_PERTE, types=Tache.TYPES, demain=timezone.localdate() + timedelta(days=1),
         personnes=get_user_model().objects.filter(is_active=True).order_by("first_name", "username"),
         aujourd_hui=timezone.localdate(),
+        bebedc=[(k, l, t, quoi, qs, (a.decouverte or {}).get(k, "")) for k, l, t, quoi, qs in vente.BEBEDC],
+        bebedc_rempli=vente.decouverte_remplie(a.decouverte), aide=vente.aide_etape(a.etape),
     ))
 
 
@@ -123,6 +125,11 @@ def affaire_action(request, pk):
                 a.responsable = get_user_model().objects.filter(pk=r).first() or a.responsable
             a.save()
             messages.success(request, "Affaire mise à jour.")
+        elif quoi == "decouverte":
+            a.decouverte = {k: request.POST.get(k, "").strip()[:2000] for k in vente.CLES_BEBEDC if request.POST.get(k, "").strip()}
+            a.save(update_fields=["decouverte", "modifie_le"])
+            messages.success(request, f"Découverte enregistrée : {vente.decouverte_remplie(a.decouverte)} rubrique(s) sur 6.")
+            retour += "#decouverte"
         elif quoi == "note" and request.POST.get("texte", "").strip():
             Activite.objects.create(compte=a.compte, type="note", texte=request.POST["texte"].strip(), utilisateur=u)
             messages.success(request, "Note ajoutée.")
@@ -294,3 +301,31 @@ def reglages(request):
         total_charges=sum((c.montant for c in ChargeFixe.objects.all()), Decimal("0")), solde=Solde.objects.first(), aujourd_hui=j,
         n1=sum(chiffres_service.facture_par_mois(annee - 1), Decimal("0")), pennylane=impayes.pennylane(),
     ))
+
+
+ONGLETS_GUIDE = [("decouvrir", "Découvrir"), ("objections", "Objections"), ("negocier", "Négocier"),
+                 ("argumenter", "Argumenter"), ("journee", "Journée type")]
+
+
+@login_required
+def guide(request):
+    """Guide de vente : la méthode, à portée de main pendant l'appel ou le rendez-vous."""
+    onglet = request.GET.get("onglet", "objections")
+    if onglet not in dict(ONGLETS_GUIDE):
+        onglet = "objections"
+    return render(request, "suivi/guide.html", _ctx(
+        request, onglet=onglet, onglets=ONGLETS_GUIDE, v=vente,
+        semaine=objections.recentes(7), mois=objections.recentes(30),
+    ))
+
+
+@login_required
+@require_POST
+def objection_entendue(request):
+    compte = Compte.objects.filter(pk=request.POST.get("compte")).first() if request.POST.get("compte", "").isdigit() else None
+    try:
+        o = objections.noter(request.POST.get("cle", ""), request.user, compte)
+        messages.success(request, f"Objection notée : « {vente.OBJECTIONS_PAR_CLE[o.cle]['objection']} ». Elle servira au jeu de rôle du vendredi.")
+    except ValueError:
+        messages.error(request, "Objection inconnue.")
+    return redirect(_retour_sur(request, reverse("suivi:guide") + "?onglet=objections"))

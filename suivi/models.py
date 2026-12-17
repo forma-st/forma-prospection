@@ -25,6 +25,8 @@ class Affaire(models.Model):
     motif_perte = models.CharField(max_length=20, choices=regles.MOTIFS_PERTE, blank=True)
     etape_depuis = models.DateTimeField(default=timezone.now)
     close_le = models.DateField(null=True, blank=True)
+    decouverte = models.JSONField("Découverte (BEBEDC)", default=dict, blank=True,
+                                  help_text="Besoin, environnement, budget, échéance, décideurs, concurrence : ce que le client a dit.")
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
 
@@ -166,3 +168,17 @@ class ReglagesSuivi(models.Model):
     @classmethod
     def actuels(cls) -> "ReglagesSuivi":
         return cls.objects.get_or_create(pk=1)[0]
+
+
+class ObjectionEntendue(models.Model):
+    """Une objection rencontrée en appel ou en rendez-vous : sert au jeu de rôle du vendredi."""
+
+    cle = models.CharField(max_length=20)
+    compte = models.ForeignKey("prospection.Compte", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-le"]
+        verbose_name = "objection entendue"
+        verbose_name_plural = "objections entendues"

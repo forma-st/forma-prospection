@@ -17,4 +17,6 @@ urlpatterns = [
     path("importer/", views.importer, name="importer"),
     path("importer/<int:pk>/", views.import_apercu, name="import_apercu"),
     path("reglages/", views.reglages, name="reglages"),
+    path("guide/", views.guide, name="guide"),
+    path("objection/", views.objection_entendue, name="objection"),
 ]

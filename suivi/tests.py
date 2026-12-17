@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from prospection.models import Activite, Compte, Tache
@@ -9,6 +10,7 @@ from prospection.services import qualification
 from prospection.services import journee
 
 from .models import Affaire
+from . import views
 from .services import activite, affaires
 
 
@@ -353,3 +355,64 @@ class TresorerieEtChiffres(Base):
         call_command("suivi_resume_lundi", "--forcer", stdout=StringIO())
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("À décider ou à faire", mail.outbox[0].body)
+
+
+class AidesVente(Base):
+    def test_guide_tous_les_onglets(self):
+        from . import vente
+        for k, _ in views.ONGLETS_GUIDE:
+            r = self.client.get(reverse("suivi:guide") + f"?onglet={k}")
+            self.assertEqual(r.status_code, 200, k)
+        r = self.client.get(reverse("suivi:guide") + "?onglet=negocier")
+        self.assertContains(r, "Ne coupez jamais la poire en deux")
+        for titre, *_ in vente.NEGOCIATION:
+            self.assertContains(r, titre.replace("'", "&#x27;"))
+        self.assertContains(self.client.get(reverse("suivi:guide") + "?onglet=nimporte"), "On a déjà un organisme.")
+        # La preuve d'un argument ne s'invente pas.
+        self.assertContains(self.client.get(reverse("suivi:guide") + "?onglet=argumenter"), "[À COMPLÉTER")
+
+    def test_decouverte_bebedc(self):
+        a = self.affaire()
+        r = self.client.get(reverse("suivi:affaire", args=[a.pk]))
+        self.assertContains(r, "0 rubriques sur 6")
+        self.assertContains(r, "Remplir pendant le rendez-vous")
+        self.client.post(reverse("suivi:affaire_action", args=[a.pk]),
+                         {"quoi": "decouverte", "besoin": "12 SST à recycler", "echeance": " avant l'audit de mars ", "inconnu": "x"})
+        a.refresh_from_db()
+        self.assertEqual(a.decouverte, {"besoin": "12 SST à recycler", "echeance": "avant l'audit de mars"})
+        r = self.client.get(reverse("suivi:affaire", args=[a.pk]))
+        self.assertContains(r, "2 rubriques sur 6")
+        self.assertContains(r, "12 SST à recycler")
+        self.assertContains(r, "Ouvrir le guide")
+
+    def test_objection_entendue_et_classement(self):
+        from .models import ObjectionEntendue
+        url = reverse("suivi:objection")
+        for cle in ["budget", "budget", "prestataire"]:
+            self.client.post(url, {"cle": cle, "compte": self.c.pk, "retour": "https://ailleurs.example/"})
+        r = self.client.post(url, {"cle": "inventee"})
+        self.assertEqual(ObjectionEntendue.objects.count(), 3)
+        self.assertEqual(r.url, reverse("suivi:guide") + "?onglet=objections")
+        r = self.client.get(reverse("suivi:guide"))
+        sem = r.context["semaine"]
+        self.assertEqual([(o["cle"], o["n"]) for o in sem], [("budget", 2), ("prestataire", 1)])
+
+    def test_ma_journee_montre_les_objections(self):
+        r = self.client.get(reverse("prospection:journee"))
+        self.assertContains(r, "Une objection ?")
+        self.assertContains(r, "Noter que je l'ai entendue")
+
+    def test_creneau_routine(self):
+        from . import vente
+        self.assertEqual(vente.creneau_routine("09:15"), 1)
+        self.assertIsNone(vente.creneau_routine("07:00"))
+        self.assertEqual(vente.aide_etape("nego"), "negocier")
+
+    def test_pas_de_collision_de_classes(self):
+        """La pastille d'initiales (.qui) et le graphique mensuel ne doivent plus déformer la feuille d'appels."""
+        from pathlib import Path
+        css = (Path(__file__).resolve().parent.parent / "prospection/static/prospection/app.css").read_text()
+        self.assertNotIn(".histo{display:grid", css)
+        self.assertIn(".barres-mois{", css)
+        tpl = (Path(__file__).resolve().parent.parent / "prospection/templates/prospection/journee.html").read_text()
+        self.assertNotIn('class="qui"', tpl)

@@ -41,3 +41,14 @@ def avec(context, **kw):
     for k, v in kw.items():
         q[k] = v
     return "?" + q.urlencode()
+
+
+@register.simple_tag
+def aides_vente():
+    """Objections courtes et créneau de la journée type, pour Ma journée."""
+    from django.utils import timezone
+
+    from .. import vente
+    i = vente.creneau_routine(timezone.localtime().strftime("%H:%M"))
+    return {"objections": vente.OBJECTIONS, "routine": vente.ROUTINE, "creneau": i,
+            "maintenant": vente.ROUTINE[i] if i is not None else None}

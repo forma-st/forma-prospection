@@ -14,6 +14,7 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
   - fiche affaire : probabilité, signature prévue, devis référencé (émis dans l'outil de facturation), prochaine action obligatoire qui arrive dans Ma journée, fil d'activité repris de la fiche ;
   - gagnée : la fiche passe « Client » ; perdue (avec motif) : la fiche revient en prospection dans 11 mois ;
   - **Signaler une opportunité** : n'importe qui (administratif, formateurs, direction) signale un besoin ; l'affaire arrive « à attribuer » avec le nom de qui l'a apportée ;
+  - **Guide de vente** : découverte BEBEDC (aussi remplie dans chaque affaire), réponses aux objections (aussi dans Ma journée), techniques de négociation, SONCAS et CAP, journée type ;
   - **Équipe** : appels notés, RDV, devis, opportunités apportées et montant signé par personne, fil d'activité de la semaine ou du mois, affaires à surveiller ;
   - un accès par personne, avec les mêmes droits : `bash deploy/ajouter_utilisateur.sh steven Steven`.
 - **Prospects et fiche** :
