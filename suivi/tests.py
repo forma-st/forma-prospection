@@ -163,3 +163,180 @@ class Signalements(Base):
     def test_champs_obligatoires(self):
         self.assertContains(self.client.post("/suivi/signaler/", {"etablissement": "X"}), "ce qui est demandé")
         self.assertFalse(Affaire.objects.exists())
+
+
+# ---- Lot 2 : chiffres, impayés, trésorerie ----
+
+from decimal import Decimal  # noqa: E402
+from io import StringIO  # noqa: E402
+
+from django.core import mail  # noqa: E402
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
+from django.core.management import call_command  # noqa: E402
+
+from . import regles  # noqa: E402
+from .models import Budget, ChargeFixe, Facture, ImportFactures, Relance, Solde  # noqa: E402
+from .services import chiffres, factures, impayes, pilotage, tresorerie  # noqa: E402
+
+
+def _facture(numero, jour, ht, reste=None, echeance=None, client="Résidence Les Charmilles", compte=None, **kw):
+    ttc = Decimal(ht) * Decimal("1.2")
+    return Facture.objects.create(numero=numero, client_nom=client, compte=compte, date=jour, echeance=echeance or jour + timedelta(days=30),
+                                  montant_ht=Decimal(ht), montant_ttc=ttc, reste_du=ttc if reste is None else Decimal(reste), **kw)
+
+
+class ImportFacturesTests(Base):
+    def _csv(self):
+        j = timezone.localdate()
+        d, e = (j - timedelta(days=70)).strftime("%d/%m/%Y"), (j - timedelta(days=40)).strftime("%d/%m/%Y")
+        return ("Numéro de facture;Client;Date de facture;Date d'échéance;Libellé;Montant HT;Montant TTC;Reste à payer;Statut\n"
+                f"F-001;Résidence Les Charmilles;{d};{e};Recyclage MAC SST;1 000,00;1 200,00;1 200,00;En retard\n"
+                f"F-002;Mairie de Saint-Clément;{d};{e};Exercice d'évacuation;500,00;600,00;0,00;Payée\n"
+                f"F-003;Garage Dupont;{d};;Gestes et postures;300,00;360,00;;À venir\n"
+                ";Total;;;;1 800,00;2 160,00;;\n").encode("cp1252")
+
+    def test_colonnes_reconnues(self):
+        corr = factures.deviner(["Numéro de facture", "Client", "Date de facture", "Date d'échéance", "Libellé", "Montant HT", "Montant TTC", "Reste à payer", "Statut"])
+        self.assertEqual(corr, ["numero", "client", "date", "echeance", "libelle", "ht", "ttc", "reste", "statut"])
+        self.assertEqual(factures.manquants(corr), [])
+
+    def test_montants_lus(self):
+        self.assertEqual(affaires.montant("1.250,50"), Decimal("1250.50"))
+        self.assertEqual(affaires.montant("1,250.50"), Decimal("1250.50"))
+        self.assertEqual(affaires.montant("(120,00)"), Decimal("-120.00"))
+        self.assertEqual(affaires.montant("1\u202f200,00 €"), Decimal("1200.00"))
+
+    def test_import_puis_reimport_sans_doublon(self):
+        r = self.client.post("/suivi/importer/", {"fichier": SimpleUploadedFile("factures.csv", self._csv())})
+        imp = ImportFactures.objects.get()
+        self.assertRedirects(r, f"/suivi/importer/{imp.pk}/")
+        self.assertContains(self.client.get(r.url), "colonnes reconnues")
+        self.client.post(r.url, {"quoi": "appliquer"})
+        f1, f2, f3 = (Facture.objects.get(numero=n) for n in ("F-001", "F-002", "F-003"))
+        self.assertEqual((f1.compte, f1.activite, f1.statut, f1.reste_du), (self.c, "mac", "emise", Decimal("1200.00")))
+        self.assertEqual((f2.statut, f2.public, f2.activite), ("payee", True, "incendie"))
+        self.assertEqual(f3.echeance, f3.date + timedelta(days=30))  # pas d'échéance : 30 jours
+        self.assertEqual(f3.reste_du, Decimal("360.00"))
+        self.c.refresh_from_db()
+        self.assertTrue(self.c.est_client)
+        imp.refresh_from_db()
+        self.assertEqual((imp.creees, imp.rejets, imp.rattachees), (3, 1, 1))
+        # Réimport : rien de créé, le paiement est mis à jour.
+        st = factures.appliquer(ImportFactures.objects.create(nom="f.csv", contenu=self._csv().replace(b"1 200,00;En retard", b"0,00;Pay\xe9e"),
+                                                              correspondance=imp.correspondance))
+        self.assertEqual((st["creees"], st["mises_a_jour"]), (0, 3))
+        self.assertEqual(Facture.objects.get(numero="F-001").statut, "payee")
+
+    def test_fichier_illisible(self):
+        r = self.client.post("/suivi/importer/", {"fichier": SimpleUploadedFile("vide.csv", b"")}, follow=True)
+        self.assertContains(r, "Fichier illisible")
+
+
+class ImpayesTests(Base):
+    def test_paliers_et_relance_faite(self):
+        j = timezone.localdate()
+        f = _facture("F-10", j - timedelta(days=70), "1000", echeance=j - timedelta(days=40), compte=self.c)
+        self.assertEqual([impayes.niveau_du(n) for n in (3, 7, 15, 29, 30, 89, 90)], [0, 1, 2, 2, 3, 3, 4])
+        x = impayes.liste(j)[0]
+        self.assertEqual((x.retard, x.a_faire), (40, 3))
+        r = self.client.post(f"/suivi/facture/{f.pk}/", {"niveau": "3", "note": "Lettre partie ce matin"})
+        self.assertRedirects(r, "/suivi/impayes/", fetch_redirect_response=False)
+        self.assertIsNone(impayes.liste(j)[0].a_faire)
+        self.assertEqual(Relance.objects.get().par, self.m)
+        self.assertTrue(Activite.objects.filter(compte=self.c, texte__contains="mise en demeure faite pour la facture F-10").exists())
+        self.assertEqual(impayes.liste(j + timedelta(days=50))[0].a_faire, 4)
+
+    def test_a_decider_regroupe_les_relances(self):
+        j = timezone.localdate()
+        for n in range(3):
+            _facture(f"F-6{n}", j - timedelta(days=150), "1000", echeance=j - timedelta(days=100))
+        _facture("F-69", j - timedelta(days=40), "500", echeance=j - timedelta(days=10))
+        titres = [d.titre for d in pilotage.a_decider(j)]
+        self.assertIn("Recouvrement : 3 factures, 3\u202f600 €", titres)
+        self.assertIn("Relance courtoise : Résidence Les Charmilles", titres)
+
+    def test_textes_prive_et_public(self):
+        j = timezone.localdate()
+        prive = _facture("F-11", j - timedelta(days=60), "1000", echeance=j - timedelta(days=31))
+        public = _facture("F-12", j - timedelta(days=60), "1000", echeance=j - timedelta(days=31), client="Centre hospitalier de Troyes", public=True)
+        _, t1 = impayes.brouillon(prive, 3, self.m)
+        _, t2 = impayes.brouillon(public, 3, self.m)
+        self.assertIn("L441-10", t1)
+        self.assertIn("40 €", t1)
+        self.assertIn("L2192-13", t2)
+        self.assertIn("1 200 €", t1.replace("\u202f", " "))
+        self.assertIn("Matthieu", t1)
+        self.assertEqual(regles.delai_paiement("Centre hospitalier de Troyes"), 50)
+        self.assertEqual(regles.delai_paiement("Transports Morel"), 30)
+
+    def test_ecrans(self):
+        j = timezone.localdate()
+        f = _facture("F-13", j - timedelta(days=30), "500", echeance=j - timedelta(days=10), compte=self.c)
+        self.assertContains(self.client.get("/suivi/impayes/"), "Préparer : relance courtoise")
+        r = self.client.get(f"/suivi/facture/{f.pk}/")
+        self.assertContains(r, "rappel d&#x27;échéance")
+        self.assertContains(self.client.get(f"/suivi/facture/{f.pk}/?niveau=4"), "injonction de payer")
+
+
+class TresorerieEtChiffres(Base):
+    def test_tresorerie_huit_semaines(self):
+        j = timezone.localdate()
+        self.assertIsNone(tresorerie.semaines(j))
+        Solde.objects.create(montant=Decimal("10000"), au=j)
+        _facture("F-20", j - timedelta(days=20), "2500", echeance=j + timedelta(days=10))       # 3 000 TTC attendus
+        _facture("F-21", j - timedelta(days=90), "1000", echeance=j - timedelta(days=60))       # en retard : pas compté
+        ChargeFixe.objects.create(libelle="Salaires", montant=Decimal("9000"), jour=28)
+        t = tresorerie.semaines(j)
+        self.assertEqual(len(t["lignes"]), 8)
+        self.assertEqual(sum(x["entrees"] for x in t["lignes"]), Decimal("3000.00"))
+        self.assertEqual(t["en_retard_exclu"], Decimal("1200.00"))
+        self.assertIn(sum(x["sorties"] for x in t["lignes"]), (Decimal("18000"), Decimal("9000"), Decimal("27000")))
+        self.assertTrue(t["premier_negatif"])
+        self.assertIn("Trésorerie négative", " ".join(d.titre for d in pilotage.a_decider(j, t)))
+
+    def test_mois_cumul_budget_n1_activite(self):
+        jour = date(2026, 12, 17)
+        for n, (d, ht, lib) in enumerate([(date(2026, 3, 5), "1000", "SST"), (date(2026, 3, 20), "500", "MAC SST"),
+                                          (date(2026, 2, 3), "800", "Incendie"), (date(2025, 3, 10), "1200", "SST")]):
+            _facture(f"F-3{n}", d, ht, activite=regles.activite_de(lib))
+        Budget.objects.create(annee=2026, mois=3, activite="", montant=Decimal("2000"))
+        t = chiffres.tableau(2026, 3, "mois", "budget", "", jour)
+        self.assertEqual((t["valeur"], t["ref"], t["ecart"]), (Decimal("1500"), Decimal("2000"), -25))
+        self.assertEqual(chiffres.tableau(2026, 3, "mois", "n1", "", jour)["ecart"], 25)
+        self.assertEqual(chiffres.tableau(2026, 3, "cumul", "m1", "", jour)["valeur"], Decimal("2300"))
+        self.assertEqual(chiffres.tableau(2026, 3, "mois", "n1", "sst", jour)["valeur"], Decimal("1000"))
+        # Budget détaillé par activité, sans ligne « total » : le total est la somme.
+        Budget.objects.create(annee=2026, mois=4, activite="sst", montant=Decimal("700"))
+        Budget.objects.create(annee=2026, mois=4, activite="mac", montant=Decimal("300"))
+        self.assertEqual(chiffres.budget_par_mois(2026)[3], Decimal("1000"))
+
+    def test_signe_a_facturer_et_prevision(self):
+        a = self.affaire(montant=Decimal("5000"))
+        affaires.changer_etape(a, "gagnee", self.m)
+        _facture("F-40", timezone.localdate(), "2000", compte=self.c)
+        self.assertEqual(chiffres.signe_a_facturer(), Decimal("3000"))
+        p = chiffres.prevision(timezone.localdate().year)
+        self.assertEqual(p["sur"], Decimal("5000"))
+
+    def test_ecrans_et_reglages(self):
+        j = timezone.localdate()
+        for url in ("/suivi/pilotage/", "/suivi/chiffres/", "/suivi/chiffres/?periode=cumul&comparer=n1&activite=sst", "/suivi/reglages/", "/suivi/importer/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.assertContains(self.client.get("/suivi/pilotage/"), "Chiffres à mettre à jour")
+        self.client.post("/suivi/reglages/", {"quoi": "solde", "montant": "24 500", "au": j.isoformat()})
+        self.client.post("/suivi/reglages/", {"quoi": "charge", "libelle": "Loyer", "montant": "1 800", "jour": "5"})
+        self.client.post("/suivi/reglages/", {"quoi": "budget", "annee": j.year, "b_total_1": "30 000", "b_sst_2": "4000"})
+        self.assertEqual(Solde.objects.get().montant, Decimal("24500"))
+        self.assertEqual(ChargeFixe.objects.get().montant, Decimal("1800"))
+        self.assertEqual(Budget.objects.filter(annee=j.year).count(), 2)
+        _facture("F-50", date(j.year - 1, 1, 10), "10000")
+        self.client.post("/suivi/reglages/", {"quoi": "proposer", "annee": j.year, "taux": "10"})
+        self.assertEqual(Budget.objects.get(annee=j.year, mois=1, activite="").montant, Decimal("11000"))
+        self.assertContains(self.client.get("/suivi/pilotage/"), "Trésorerie, 8 semaines")
+
+    def test_resume_du_lundi(self):
+        self.m.email = "m@example.org"
+        self.m.save()
+        call_command("suivi_resume_lundi", "--forcer", stdout=StringIO())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("À décider ou à faire", mail.outbox[0].body)

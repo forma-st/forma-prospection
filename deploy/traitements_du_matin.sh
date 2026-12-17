@@ -6,4 +6,5 @@ echo "=== $(date '+%d/%m/%Y %H:%M') ==="
 .venv/bin/python manage.py prospection_recherche || echo "Recherche automatique : erreur (voir ci-dessus)"
 .venv/bin/python manage.py prospection_quotidienne --sirene || echo "Prospection : erreur (voir ci-dessus)"
 .venv/bin/python manage.py prospection_coordonnees --max 30 || echo "Coordonnées : erreur (voir ci-dessus)"
+.venv/bin/python manage.py suivi_resume_lundi || echo "Résumé du lundi : erreur (voir ci-dessus)"
 bash deploy/sauvegarder.sh

@@ -1,0 +1,11 @@
+{% load prospection_tags %}{% if lignes %}<div class="tw"><table>
+  <thead><tr><th>Client</th><th>Facture</th><th class="n">Reste dû</th><th class="n">Retard</th><th>Dernière relance</th><th></th></tr></thead>
+  <tbody>{% for x in lignes %}<tr>
+    <td>{% if x.facture.compte_id %}<a href="{% url 'prospection:compte' x.facture.compte_id %}">{{ x.facture.client_nom }}</a>{% else %}{{ x.facture.client_nom }}{% endif %}{% if x.facture.public %} <span class="chip">public</span>{% endif %}</td>
+    <td><a href="{% url 'suivi:facture' x.facture.pk %}">{{ x.facture.numero }}</a><br><span class="small muted">échue le {{ x.facture.echeance|date:"d/m/Y" }}</span></td>
+    <td class="n">{{ x.facture.reste_du|euros:0 }}</td>
+    <td class="n {% if x.retard >= 30 %}dn b{% elif x.retard > 0 %}warn-t{% endif %}">{% if x.retard > 0 %}{{ x.retard }} j{% else %}à échoir{% endif %}</td>
+    <td>{% if x.derniere %}{{ x.derniere.get_niveau_display }}<br><span class="small muted">le {{ x.derniere.le|date:"d/m" }}{% if x.derniere.par %}, {{ x.derniere.par.first_name|default:x.derniere.par.username }}{% endif %}</span>{% else %}<span class="muted">aucune</span>{% endif %}</td>
+    <td class="n">{% if x.a_faire %}<a class="btn sm {% if x.a_faire >= 3 %}{% else %}sec{% endif %}" href="{% url 'suivi:facture' x.facture.pk %}?niveau={{ x.a_faire }}">Préparer : {{ x.libelle_a_faire|lower }}</a>{% else %}<span class="small muted">Rien à faire</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="muted" style="margin:0">Aucune facture en retard.{% if not maj %} Importez l'export des factures pour suivre les encaissements.{% endif %}</p>{% endif %}

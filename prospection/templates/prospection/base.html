@@ -21,12 +21,16 @@
     <a href="{% url 'prospection:reponses' %}" class="{% if n == 'reponses' %}on{% endif %}"><span class="lbl">{% icone 'reponses' %}<span>Réponses</span></span>{% if nb_reponses %}<span class="badge">{{ nb_reponses }}</span>{% endif %}</a>
     <a href="{% url 'prospection:statistiques' %}" class="{% if n == 'statistiques' %}on{% endif %}"><span class="lbl">{% icone 'stats' %}<span>Statistiques</span></span></a>
     <div class="grp">Suivi commercial</div>
+    <a href="{% url 'suivi:pilotage' %}" class="{% if n == 'pilotage' %}on{% endif %}"><span class="lbl">{% icone 'pilotage' %}<span>Pilotage</span></span></a>
     <a href="{% url 'suivi:pipeline' %}" class="{% if n == 'pipeline' or n == 'affaire' or n == 'nouvelle' %}on{% endif %}"><span class="lbl">{% icone 'affaires' %}<span>Affaires</span></span></a>
     <a href="{% url 'suivi:equipe' %}" class="{% if n == 'equipe' %}on{% endif %}"><span class="lbl">{% icone 'equipe' %}<span>Équipe</span></span></a>
+    <a href="{% url 'suivi:chiffres' %}" class="{% if n == 'chiffres' %}on{% endif %}"><span class="lbl">{% icone 'chiffres' %}<span>Chiffres</span></span></a>
+    <a href="{% url 'suivi:impayes' %}" class="{% if n == 'impayes' or n == 'facture' %}on{% endif %}"><span class="lbl">{% icone 'impayes' %}<span>Impayés</span></span></a>
     <a href="{% url 'suivi:signaler' %}" class="{% if n == 'signaler' %}on{% endif %}"><span class="lbl">{% icone 'spark' %}<span>Signaler une opportunité</span></span></a>
     <div class="grp">Alimenter</div>
     <a href="{% url 'prospection:recherches' %}" class="{% if n == 'recherches' %}on{% endif %}"><span class="lbl">{% icone 'recherche' %}<span>Recherche automatique</span></span></a>
     <a href="{% url 'prospection:import' %}" class="{% if n == 'import' or n == 'import_detail' %}on{% endif %}"><span class="lbl">{% icone 'import' %}<span>Import de fichiers</span></span></a>
+    <a href="{% url 'suivi:importer' %}" class="{% if n == 'importer' or n == 'import_apercu' %}on{% endif %}"><span class="lbl">{% icone 'import' %}<span>Import des factures</span></span></a>
     <a href="{% url 'prospection:historique' %}" class="{% if n == 'historique' %}on{% endif %}"><span class="lbl">{% icone 'historique' %}<span>Historique des formations</span></span>{% if nb_relances %}<span class="badge">{{ nb_relances }}</span>{% endif %}</a>
     <div class="grp">Contacter</div>
     <a href="{% url 'prospection:sequences' %}" class="{% if n == 'sequences' or n == 'sequence' %}on{% endif %}"><span class="lbl">{% icone 'sequences' %}<span>Séquences</span></span></a>
@@ -34,6 +38,7 @@
     {% if linkedin_actif %}<a href="{% url 'prospection:linkedin' %}" class="{% if n == 'linkedin' %}on{% endif %}"><span class="lbl">{% icone 'linkedin' %}<span>LinkedIn</span></span></a>{% endif %}
     <div class="grp">Réglages</div>
     <a href="{% url 'prospection:oppositions' %}" class="{% if n == 'oppositions' %}on{% endif %}"><span class="lbl">{% icone 'opposition' %}<span>Opposition (RGPD)</span></span></a>
+    <a href="{% url 'suivi:reglages' %}" class="{% if n == 'reglages' %}on{% endif %}"><span class="lbl">{% icone 'couts' %}<span>Budget et trésorerie</span></span></a>
     <a href="{% url 'prospection:couts_ia' %}" class="{% if n == 'couts_ia' %}on{% endif %}"><span class="lbl">{% icone 'couts' %}<span>Coûts IA</span></span></a>
     {% if user.is_staff %}<a href="{% url 'admin:prospection_parametres_change' 1 %}"><span class="lbl">{% icone 'parametres' %}<span>Paramètres</span></span></a>
     <a href="{% url 'admin:prospection_prestation_changelist' %}"><span class="lbl">{% icone 'catalogue' %}<span>Catalogue et profil</span></span></a>

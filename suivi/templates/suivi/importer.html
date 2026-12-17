@@ -1,0 +1,22 @@
+{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% block titre %}Importer les factures{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub">Une fois par mois, ou quand vous voulez</div><h1>Importer les factures</h1></div></div>
+<div class="grid g2">
+  <section class="card" aria-labelledby="t-dep"><h2 id="t-dep">Déposer l'export</h2>
+    <ol class="etapes-txt">
+      <li>Dans Pennylane, exportez la liste des <b>factures clients</b> en Excel ou CSV. La première fois, prenez deux ans pour avoir les comparaisons avec l'année précédente.</li>
+      <li>Déposez le fichier ici. Les colonnes sont reconnues, vous les vérifiez avant d'appliquer.</li>
+      <li>Chaque facture est mise à jour par son numéro : réimporter un export ne crée pas de doublon et met à jour les paiements.</li>
+    </ol>
+    <form method="post" enctype="multipart/form-data" class="row">{% csrf_token %}
+      <input type="file" name="fichier" accept=".xlsx,.xlsm,.csv,.txt" required aria-label="Fichier d'export">
+      <button class="btn">Lire le fichier</button></form>
+    <p class="small muted" style="margin:10px 0 0">Plus tard, les factures arriveront directement de votre outil interne, sans export.</p>
+  </section>
+  <section class="card" aria-labelledby="t-hist"><h2 id="t-hist">Derniers imports</h2>
+    {% if historique %}<ul class="fil">{% for i in historique %}<li><span class="quand">{{ i.applique_le|date:"d/m/Y" }}</span><span class="txt"><b>{{ i.nom }}</b><br>
+      <span class="muted">{{ i.creees }} ajoutées, {{ i.mises_a_jour }} mises à jour, {{ i.rattachees }} rattachées{% if i.rejets %}, {{ i.rejets }} ignorées{% endif %}{% if i.par %} · {{ i.par.first_name|default:i.par.username }}{% endif %}</span></span></li>
+    {% endfor %}</ul>{% else %}<p class="muted" style="margin:0">Aucun import pour l'instant.</p>{% endif %}</section>
+</div>
+{% endblock %}

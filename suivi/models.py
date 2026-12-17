@@ -52,3 +52,105 @@ class Affaire(models.Model):
     @property
     def jours_dans_etape(self) -> int:
         return (timezone.now() - self.etape_depuis).days
+
+
+# ---- Lot 2 : chiffres et pilotage ----
+
+class ImportFactures(models.Model):
+    """Un export de factures clients (Pennylane, ou plus tard l'outil interne). Le fichier est gardé pour pouvoir le relire."""
+
+    nom = models.CharField(max_length=255)
+    contenu = models.BinaryField()
+    correspondance = models.JSONField(default=list, blank=True)
+    lignes = models.PositiveIntegerField(default=0)
+    creees = models.PositiveIntegerField(default=0)
+    mises_a_jour = models.PositiveIntegerField(default=0)
+    rattachees = models.PositiveIntegerField(default=0)
+    rejets = models.PositiveIntegerField(default=0)
+    applique_le = models.DateTimeField(null=True, blank=True)
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "import de factures"
+        verbose_name_plural = "imports de factures"
+
+
+class Facture(models.Model):
+    """Facture client, lue dans l'export. Elle fait foi ailleurs (outil interne, Pennylane) : ici, on la lit seulement."""
+
+    numero = models.CharField("N° de facture", max_length=60, unique=True)
+    client_nom = models.CharField("Client", max_length=255)
+    client_siren = models.CharField(max_length=9, blank=True)
+    compte = models.ForeignKey("prospection.Compte", null=True, blank=True, on_delete=models.SET_NULL, related_name="factures")
+    libelle = models.CharField(max_length=300, blank=True)
+    activite = models.CharField(max_length=10, choices=regles.ACTIVITES, default="autre")
+    date = models.DateField()
+    echeance = models.DateField()
+    montant_ht = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    montant_ttc = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    reste_du = models.DecimalField("Reste dû TTC", max_digits=12, decimal_places=2, default=0)
+    statut = models.CharField(max_length=10, choices=regles.STATUTS_FACTURE, default="emise")
+    public = models.BooleanField("Acheteur public", default=False, help_text="Délai global de paiement et intérêts moratoires.")
+    source = models.ForeignKey(ImportFactures, null=True, blank=True, on_delete=models.SET_NULL, related_name="factures")
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date", "-numero"]
+        indexes = [models.Index(fields=["date"]), models.Index(fields=["statut", "echeance"])]
+
+    def __str__(self):
+        return f"{self.numero} · {self.client_nom}"
+
+    def retard(self, jour) -> int:
+        return (jour - self.echeance).days if self.reste_du > 0 else 0
+
+
+class Relance(models.Model):
+    """Relance d'impayé faite (courriel, appel, mise en demeure, recouvrement), signée de son auteur."""
+
+    facture = models.ForeignKey(Facture, on_delete=models.CASCADE, related_name="relances")
+    niveau = models.PositiveSmallIntegerField(choices=[(n, lib) for n, _, lib, _ in regles.PALIERS_RELANCE])
+    le = models.DateField(default=timezone.localdate)
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-le", "-niveau"]
+
+
+class Budget(models.Model):
+    """Objectif de facturation HT d'un mois, au total (activité vide) ou par activité."""
+
+    annee = models.PositiveSmallIntegerField()
+    mois = models.PositiveSmallIntegerField()
+    activite = models.CharField(max_length=10, choices=regles.ACTIVITES, blank=True)
+    montant = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["annee", "mois", "activite"], name="budget_unique")]
+        ordering = ["annee", "mois", "activite"]
+
+
+class ChargeFixe(models.Model):
+    """Sortie de trésorerie qui revient chaque mois (salaires, loyer, URSSAF…), pour l'estimation à 8 semaines."""
+
+    libelle = models.CharField(max_length=120)
+    montant = models.DecimalField(max_digits=12, decimal_places=2)
+    jour = models.PositiveSmallIntegerField("Jour du mois", default=5)
+
+    class Meta:
+        ordering = ["jour", "libelle"]
+        verbose_name = "charge fixe"
+
+
+class Solde(models.Model):
+    """Solde bancaire relevé à une date : point de départ de la trésorerie estimée."""
+
+    montant = models.DecimalField(max_digits=12, decimal_places=2)
+    au = models.DateField(default=timezone.localdate)
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-au", "-pk"]

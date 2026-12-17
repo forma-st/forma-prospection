@@ -1,0 +1,56 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Chiffres{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub">Facturé HT selon {% if maj %}l'export du {{ maj.applique_le|date:"d/m/Y" }}{% else %}les factures importées (aucune pour l'instant){% endif %} ; signé et pondéré selon les affaires.</div>
+  <h1>{{ t.titre }}{% if activite_libelle %}, {{ activite_libelle|lower }}{% endif %}</h1></div>
+  <form class="row filtres" method="get">
+    <input type="hidden" name="periode" value="{{ t.periode }}"><input type="hidden" name="comparer" value="{{ t.comparer }}">
+    <label class="f">Année<select name="annee" onchange="this.form.submit()">{% for a in annees %}<option {% if a == t.annee %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
+    <label class="f">Mois<select name="mois" onchange="this.form.submit()">{% for m in mois_noms %}<option value="{{ forloop.counter }}" {% if forloop.counter == t.mois %}selected{% endif %}>{{ m|capfirst }}</option>{% endfor %}</select></label>
+    <label class="f">Activité<select name="activite" onchange="this.form.submit()"><option value="">Toutes</option>{% for k, lib in activites %}<option value="{{ k }}" {% if k == t.activite %}selected{% endif %}>{{ lib }}</option>{% endfor %}</select></label>
+    <noscript><button class="btn sm">Afficher</button></noscript>
+  </form></div>
+
+<div class="row">
+  <nav class="seg-f" aria-label="Période"><a href="{% avec periode='mois' %}" {% if t.periode == 'mois' %}aria-current="true"{% endif %}>Mois</a><a href="{% avec periode='cumul' %}" {% if t.periode == 'cumul' %}aria-current="true"{% endif %}>Cumul annuel</a></nav>
+  <nav class="seg-f" aria-label="Comparer à"><a href="{% avec comparer='budget' %}" {% if t.comparer == 'budget' %}aria-current="true"{% endif %}>Budget</a><a href="{% avec comparer='m1' %}" {% if t.comparer == 'm1' %}aria-current="true"{% endif %}>Mois précédent</a><a href="{% avec comparer='n1' %}" {% if t.comparer == 'n1' %}aria-current="true"{% endif %}>Année précédente</a></nav>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><span class="v">{{ t.valeur|keur }}</span><span class="l">facturé{% if t.partiel %}, mois en cours : arrêté au {% now 'd/m' %}{% endif %}</span></div>
+  <div class="kpi"><span class="v {% if t.ecart is not None %}{% if t.ecart >= 0 %}up{% else %}dn{% endif %}{% endif %}">{{ t.ecart|signe }}</span>
+    <span class="l">{% if t.comparer == 'budget' and not t.a_budget %}<a href="{% url 'suivi:reglages' %}?annee={{ t.annee }}">saisir le budget {{ t.annee }}</a>{% else %}par rapport {{ t.ref_libelle }} ({{ t.ref|keur }}){% endif %}</span></div>
+  {% if t.prevision %}<div class="kpi"><span class="v">{{ t.prevision.segments.1.montant|keur }}</span><span class="l">signé, pas encore facturé</span></div>
+  <div class="kpi"><span class="v">{{ t.prevision.segments.2.montant|keur }}</span><span class="l">probable d'ici fin décembre (devis, négociation, pondéré)</span></div>
+  {% else %}<div class="kpi"><span class="v">{{ t.total_annee|keur }}</span><span class="l">facturé sur l'année {{ t.annee }}</span></div>{% endif %}
+</div>
+
+<div class="grid g2">
+  <section class="card" aria-labelledby="t-mois"><h2 id="t-mois">Facturé par mois, {{ t.annee }}</h2>
+    <div class="histo" role="list">{% for b in t.barres %}
+      <a role="listitem" class="mo{% if b.mois == t.mois %} sel{% endif %}{% if b.futur %} futur{% endif %}" href="{% avec mois=b.mois %}"
+         aria-label="{{ b.court }} : {{ b.r|euros:0 }} facturé{% if b.bu %}, budget {{ b.bu|euros:0 }}{% endif %}, {{ t.annee|add:-1 }} : {{ b.n1|euros:0 }}">
+        <i class="n1" style="height:{{ b.h_n1 }}%"></i><i class="r{% if b.partiel %} part{% endif %}" style="height:{{ b.h_r }}%"></i>
+        {% if b.bu %}<span class="bu" style="bottom:{{ b.h_bu }}%"></span>{% endif %}</a>{% endfor %}</div>
+    <div class="histo-x" aria-hidden="true">{% for b in t.barres %}<span>{{ b.court }}</span>{% endfor %}</div>
+    <div class="leg small"><span class="a">{{ t.annee }}</span><span class="b">{{ t.annee|add:-1 }}</span>{% if t.a_budget %}<span class="c">Budget</span>{% endif %}</div>
+    <p class="small muted" style="margin:4px 0 0">Cliquez sur un mois pour l'afficher. Total {{ t.annee }} : {{ t.total_annee|euros:0 }}{% if t.budget_annee %} pour un budget de {{ t.budget_annee|euros:0 }}{% endif %}.</p>
+  </section>
+  {% if t.prevision %}<section class="card" aria-labelledby="t-prev"><h2 id="t-prev">Prévision fin {{ t.annee }}</h2>
+    <p class="small muted" style="margin:-4px 0 10px">D'abord ce qui est sûr, puis ce qui est probable.</p>
+    <div class="prev" aria-hidden="true">{% for s in t.prevision.segments %}<i class="{{ s.cle }}" style="width:{{ s.part|stringformat:'.1f' }}%"></i>{% endfor %}</div>
+    <dl class="kv prev-l">{% for s in t.prevision.segments %}<dt><span class="pastille {{ s.cle }}"></span>{{ s.libelle }}</dt><dd>{{ s.montant|euros:0 }}</dd>{% endfor %}
+      <dt class="b">Sûr (facturé + signé)</dt><dd class="b">{{ t.prevision.sur|euros:0 }}{% if t.prevision.taux is not None %} · <span class="{% if t.prevision.taux >= 100 %}up{% else %}dn{% endif %}">{{ t.prevision.taux }} % du budget</span>{% endif %}</dd></dl>
+    <p class="small muted" style="margin:8px 0 0">Signé : affaires gagnées depuis 6 mois, moins ce qui a déjà été facturé au client depuis. Probable et possible : montants pondérés par la probabilité, signature prévue d'ici le 31/12.</p>
+  </section>{% else %}<section class="card"><h2>Prévision</h2><p class="muted">La prévision s'affiche pour l'année en cours, toutes activités confondues.</p></section>{% endif %}
+</div>
+
+<section class="card" aria-labelledby="t-act"><h2 id="t-act">Par activité</h2>
+  {% if t.activites %}<div class="tw"><table><thead><tr><th>Activité</th><th class="n">Facturé</th><th class="n">Budget</th><th class="n">Écart</th><th class="n">{{ t.annee|add:-1 }}</th><th class="n">Évolution</th></tr></thead>
+    <tbody>{% for a in t.activites %}<tr><td><a href="{% avec activite=a.cle %}">{{ a.libelle }}</a></td><td class="n">{{ a.facture|euros:0 }}</td><td class="n">{% if a.budget %}{{ a.budget|euros:0 }}{% else %}—{% endif %}</td>
+      <td class="n {% if a.ecart is not None %}{% if a.ecart >= 0 %}up{% else %}dn{% endif %}{% endif %}">{{ a.ecart|signe }}</td><td class="n">{{ a.n1|euros:0 }}</td>
+      <td class="n {% if a.evol is not None %}{% if a.evol >= 0 %}up{% else %}dn{% endif %}{% endif %}">{{ a.evol|signe }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted" style="margin:8px 0 0">L'activité est devinée d'après le libellé de chaque facture (SST, MAC, incendie, gestes et postures). Le budget par activité est facultatif.</p>
+  {% else %}<p class="muted" style="margin:0">Aucune facture sur la période. <a href="{% url 'suivi:importer' %}">Importer l'export Pennylane</a>.</p>{% endif %}
+</section>
+{% endblock %}

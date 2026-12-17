@@ -19,11 +19,22 @@ from ..models import Affaire
 
 
 def montant(v) -> Decimal:
-    """« 3 600,50 » ou « 3600.5 » → Decimal ; vide ou illisible → 0."""
+    """« 3 600,50 », « 3.600,50 », « 3600.5 », « (120,00) » ou « −120 » → Decimal ; vide ou illisible → 0."""
+    s = str(v or "0")
+    for x in ("\u202f", "\u00a0", " ", "€", "EUR"):
+        s = s.replace(x, "")
+    s = s.replace("\u2212", "-")
+    negatif = s.startswith("(") and s.endswith(")")
+    s = s.strip("()")
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".") if s.rfind(",") > s.rfind(".") else s.replace(",", "")
+    else:
+        s = s.replace(",", ".")
     try:
-        return Decimal(str(v or "0").replace("\u202f", "").replace(" ", "").replace("€", "").replace(",", "."))
+        d = Decimal(s or "0")
     except InvalidOperation:
         return Decimal("0")
+    return -d if negatif else d
 
 
 def en_euros(v) -> str:

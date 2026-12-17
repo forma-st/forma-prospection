@@ -1,0 +1,44 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Facture {{ f.numero }}{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub"><a href="{% url 'suivi:impayes' %}">Impayés</a> · facture lue dans l'export, elle fait foi dans votre outil de facturation</div>
+  <h1>{{ f.client_nom }} : facture {{ f.numero }}</h1></div>
+  {% if retard > 0 %}<span class="chip {% if retard >= 30 %}bad{% else %}warn{% endif %}">{{ retard }} jours de retard</span>{% elif f.reste_du > 0 %}<span class="chip">à échoir le {{ f.echeance|date:"d/m" }}</span>{% else %}<span class="chip ok">{{ f.get_statut_display }}</span>{% endif %}</div>
+
+<div class="grid g2">
+  <section class="card" aria-labelledby="t-rel"><h2 id="t-rel">Préparer une relance</h2>
+    <nav class="etapes-aff paliers-f" aria-label="Niveau de relance">{% for n, j, lib, canal in paliers %}
+      <a href="?niveau={{ n }}" class="{% if n <= fait %}faite{% endif %}{% if n == niveau %} cour{% endif %}" {% if n == niveau %}aria-current="step"{% endif %}><b>J+{{ j }}</b> <span>{{ lib }}{% if n <= fait %} · faite{% elif n == du %} · à faire{% endif %}</span></a>{% endfor %}</nav>
+    <label class="f" style="margin-top:12px">Objet<input type="text" value="{{ objet }}" readonly id="objet"></label>
+    <label class="f" style="margin-top:8px">Texte (modifiable avant de copier)<textarea rows="16" id="texte">{{ texte }}</textarea></label>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="btn sec" data-copier>Copier le texte</button>
+      {% if niveau <= 2 and contact.email %}<a class="btn ghost" id="mailto" href="mailto:{{ contact.email }}">Ouvrir dans ma messagerie ({{ contact.email }})</a>{% endif %}
+      <span class="small muted" role="status" id="copie"></span></div>
+    <form method="post" class="row faite-f">{% csrf_token %}<input type="hidden" name="niveau" value="{{ niveau }}">
+      <input type="text" name="note" maxlength="300" placeholder="Note facultative : « promet un virement vendredi »" aria-label="Note">
+      <button class="btn">Noter comme faite</button></form>
+  </section>
+  <div class="grid" style="align-content:start">
+    <section class="card"><h2>Facture</h2><dl class="kv">
+      <dt>Date</dt><dd>{{ f.date|date:"d/m/Y" }}</dd><dt>Échéance</dt><dd>{{ f.echeance|date:"d/m/Y" }}</dd>
+      <dt>Montant HT</dt><dd>{{ f.montant_ht|euros }}</dd><dt>Montant TTC</dt><dd>{{ f.montant_ttc|euros }}</dd>
+      <dt>Reste dû</dt><dd class="b">{{ f.reste_du|euros }}</dd>{% if f.libelle %}<dt>Libellé</dt><dd>{{ f.libelle }}</dd>{% endif %}
+      <dt>Acheteur</dt><dd>{% if f.public %}public : intérêts moratoires de plein droit{% else %}privé : pénalités de retard et indemnité de 40 €{% endif %}</dd>
+      <dt>Fiche</dt><dd>{% if f.compte_id %}<a href="{% url 'prospection:compte' f.compte_id %}">{{ f.compte.nom }}</a>{% else %}<span class="muted">non rattachée</span>{% endif %}</dd>
+      {% if contact %}<dt>Contact</dt><dd>{{ contact }}{% if contact.telephone %}<br><a href="tel:{{ contact.telephone }}">{{ contact.telephone }}</a>{% endif %}</dd>{% endif %}
+    </dl></section>
+    <section class="card"><h2>Relances faites</h2>
+      {% if relances %}<ul class="fil">{% for r in relances %}<li><span class="quand">{{ r.le|date:"d/m" }}</span>{% initiales r.par %}<span class="txt"><b>{{ r.get_niveau_display }}</b>{% if r.note %}<br><span class="muted">{{ r.note }}</span>{% endif %}</span></li>
+      {% endfor %}</ul>{% else %}<p class="muted" style="margin:0">Aucune pour l'instant.</p>{% endif %}</section>
+  </div>
+</div>
+<script>
+(function(){
+  var b=document.querySelector('[data-copier]'),t=document.getElementById('texte'),o=document.getElementById('objet'),s=document.getElementById('copie'),m=document.getElementById('mailto');
+  function maj(){ if(m) m.href=m.href.split('?')[0]+'?subject='+encodeURIComponent(o.value)+'&body='+encodeURIComponent(t.value); }
+  maj(); t.addEventListener('input',maj);
+  b.addEventListener('click',function(){ (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(function(){s.textContent='Texte copié.'},function(){t.select();s.textContent='Sélectionné : faites Cmd+C.'}); });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Impayés{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub">{% if maj %}D'après l'export du {{ maj.applique_le|date:"d/m/Y" }}. Un paiement reçu depuis disparaît au prochain import.{% else %}Aucun export importé pour l'instant.{% endif %}</div>
+  <h1>Impayés et relances</h1></div>
+  <nav class="seg-f" aria-label="Factures"><a href="?" {% if not tout %}aria-current="true"{% endif %}>En retard ({{ totaux.nb_retard }})</a><a href="?vue=tout" {% if tout %}aria-current="true"{% endif %}>Tout ce qui reste à encaisser</a></nav></div>
+
+<div class="kpis">
+  <div class="kpi"><span class="v">{{ totaux.a_encaisser|keur }}</span><span class="l">à encaisser au total</span></div>
+  <div class="kpi"><span class="v {% if totaux.en_retard %}dn{% endif %}">{{ totaux.en_retard|keur }}</span><span class="l">en retard, sur {{ totaux.nb_retard }} facture{{ totaux.nb_retard|pluralize }}</span></div>
+</div>
+
+<ol class="paliers" aria-label="Relances graduées">{% for n, j, lib, canal in paliers %}<li><b>J+{{ j }}</b> {{ lib }}<span class="small muted">{{ canal }}</span></li>{% endfor %}</ol>
+
+{% include "suivi/_impayes_table.html" %}
+<p class="small muted">Le retard compte à partir de l'échéance. Sans échéance dans l'export : 30 jours après la facture, 50 jours pour un hôpital public. Les relances sont des brouillons : vous les relisez et les envoyez vous-même, puis vous les notez comme faites.</p>
+{% endblock %}

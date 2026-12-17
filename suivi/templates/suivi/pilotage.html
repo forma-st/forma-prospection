@@ -1,0 +1,45 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Pilotage{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub">Le même écran pour toute l'équipe.{% if t.maj %} Factures au {{ t.maj.applique_le|date:"d/m/Y" }} (export importé){% else %} Aucune facture importée{% endif %}, affaires en direct.</div>
+  <h1>Pilotage, semaine {{ aujourd_hui|date:"W" }}</h1></div>
+  <div class="row"><a class="btn ghost" href="{% url 'suivi:reglages' %}">Budget et trésorerie</a><a class="btn sec" href="{% url 'suivi:importer' %}">Importer l'export Pennylane</a></div></div>
+
+<div class="kpis">
+  <div class="kpi">{% if t.treso %}<span class="v {% if t.treso.plus_bas.negatif %}dn{% endif %}">{{ t.treso.plus_bas.solde|keur }}</span><span class="l">trésorerie au plus bas sur 8 semaines (semaine du {{ t.treso.plus_bas.debut|date:"d/m" }})</span>
+    {% else %}<span class="v">—</span><span class="l"><a href="{% url 'suivi:reglages' %}#solde">Saisissez le solde du compte</a> pour estimer la trésorerie</span>{% endif %}</div>
+  <div class="kpi"><span class="v">{{ t.totaux.a_encaisser|keur }}</span><span class="l">à encaisser{% if t.totaux.en_retard %}, dont <a class="dn b" href="{% url 'suivi:impayes' %}">{{ t.totaux.en_retard|keur }} en retard</a>{% endif %}</span></div>
+  <div class="kpi"><span class="v">{{ t.facture_annee|keur }}</span><span class="l">facturé {{ aujourd_hui.year }}{% if t.taux_budget is not None %}, {{ t.taux_budget }} % du budget annuel{% else %} · <a href="{% url 'suivi:reglages' %}">saisir le budget</a>{% endif %}</span></div>
+  <div class="kpi"><span class="v">{{ t.pondere|keur }}</span><span class="l"><a href="{% url 'suivi:pipeline' %}">pipeline pondéré</a>, {{ t.nb_affaires }} affaire{{ t.nb_affaires|pluralize }} en cours</span></div>
+</div>
+
+<div class="grid g2">
+  <section class="card" aria-labelledby="t-dec"><h2 id="t-dec">À décider ou à faire</h2>
+    <p class="small muted" style="margin:-4px 0 6px">Classé par urgence, puis par montant en jeu.</p>
+    {% if t.decisions %}<ol class="decisions">{% for d in t.decisions|slice:":8" %}{% include "suivi/_decision.html" %}{% endfor %}</ol>
+      {% if t.decisions|length > 8 %}<details class="plus"><summary>{{ t.decisions|length|add:-8 }} autre{{ t.decisions|length|add:-8|pluralize }} point{{ t.decisions|length|add:-8|pluralize }}, moins urgent{{ t.decisions|length|add:-8|pluralize }}</summary>
+        <ol class="decisions" start="9">{% for d in t.decisions|slice:"8:" %}{% include "suivi/_decision.html" %}{% endfor %}</ol></details>{% endif %}
+    {% else %}<p class="muted">Rien d'urgent : pas de relance due, toutes les affaires ont une action à jour.</p>{% endif %}
+  </section>
+  <div class="grid" style="align-content:start">
+    <section class="card" aria-labelledby="t-sem"><h2 id="t-sem">Activité commerciale de la semaine</h2>
+      <dl class="kv sem"><dt>Appels notés</dt><dd>{{ t.semaine.appels }}</dd><dt>RDV fixés</dt><dd>{{ t.semaine.rdv }}</dd>
+        <dt>Devis envoyés</dt><dd>{{ t.semaine.devis }}</dd><dt>Opportunités signalées</dt><dd>{{ t.semaine.apportees }}</dd><dt>Signé</dt><dd>{{ t.semaine.signe|euros:0 }}</dd></dl>
+      <p class="small" style="margin:8px 0 0"><a href="{% url 'suivi:equipe' %}">Détail par personne</a></p></section>
+    <section class="card" id="treso" aria-labelledby="t-treso"><h2 id="t-treso">Trésorerie, 8 semaines</h2>
+      {% if t.treso %}
+      <div class="treso" role="img" aria-label="Solde estimé en fin de semaine, sur 8 semaines">{% for s in t.treso.lignes %}
+        <div class="sem{% if s.negatif %} neg{% endif %}" title="Semaine du {{ s.debut|date:'d/m' }} : +{{ s.entrees|euros:0 }}, −{{ s.sorties|euros:0 }}, solde {{ s.solde|euros:0 }}">
+          <span class="v">{{ s.solde|keur }}</span><i style="height:{{ s.hauteur }}%"></i><span class="d">{{ s.debut|date:"d/m" }}</span></div>{% endfor %}</div>
+      <p class="small muted" style="margin:8px 0 0">Solde du {{ t.treso.solde.au|date:"d/m" }} ({{ t.treso.solde.montant|euros:0 }}), plus les factures à encaisser à leur échéance, moins les charges fixes.
+        {% if t.treso.en_retard_exclu %}Les {{ t.treso.en_retard_exclu|euros:0 }} en retard ne sont pas comptés.{% endif %} Une estimation, pas un rapprochement bancaire.</p>
+      {% else %}<p class="muted">Pour estimer la trésorerie, il faut le solde du compte et les charges fixes du mois (salaires, loyer, URSSAF…).</p>
+      <a class="btn sm sec" href="{% url 'suivi:reglages' %}#solde">Saisir le solde et les charges</a>{% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="t-imp"><div class="row between" style="margin-bottom:10px"><h2 id="t-imp">Impayés et relances</h2><a class="small" href="{% url 'suivi:impayes' %}">Tout voir</a></div>
+  {% include "suivi/_impayes_table.html" with lignes=t.impayes maj=t.maj %}
+</section>
+{% endblock %}

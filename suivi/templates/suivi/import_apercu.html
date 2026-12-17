@@ -1,0 +1,28 @@
+{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% block titre %}Vérifier l'import{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub"><a href="{% url 'suivi:importer' %}">Importer les factures</a> · {{ imp.nom }}</div><h1>Vérifier les colonnes</h1></div>
+  {% if manque %}<span class="chip warn">colonne{{ manque|length|pluralize }} à indiquer : {{ manque|join:", " }}</span>{% else %}<span class="chip ok">colonnes reconnues</span>{% endif %}</div>
+<form method="post">{% csrf_token %}
+<div class="grid g2">
+  <section class="card" aria-labelledby="t-col"><h2 id="t-col">Colonnes du fichier</h2>
+    <div class="tw"><table><thead><tr><th>Colonne du fichier</th><th>Exemple</th><th>Devient</th></tr></thead>
+      <tbody>{% for c in colonnes %}<tr><td>{{ c.entete }}</td><td class="muted">{{ c.exemple|truncatechars:40 }}</td>
+        <td><select name="col" aria-label="{{ c.entete }}">{% for k, lib in champs.items %}<option value="{{ k }}" {% if k == c.champ %}selected{% endif %}>{{ lib }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table></div>
+    <p class="small muted" style="margin:8px 0 0">Obligatoires : numéro, client, date, montant HT. Conseillés : échéance et reste à payer, pour les impayés ; libellé, pour l'activité.</p>
+    <button class="btn ghost" name="quoi" value="colonnes" style="margin-top:8px">Enregistrer les colonnes</button>
+  </section>
+  <section class="card" aria-labelledby="t-res"><h2 id="t-res">Ce qui sera importé</h2>
+    {% if a %}<dl class="kv"><dt>Lignes lisibles</dt><dd>{{ a.valides }} sur {{ a.total }}</dd>{% if a.du %}<dt>Période</dt><dd>du {{ a.du|date:"d/m/Y" }} au {{ a.au|date:"d/m/Y" }}</dd>{% endif %}
+      <dt>Nouvelles factures</dt><dd>{{ a.nouvelles }}</dd><dt>Déjà connues (mises à jour)</dt><dd>{{ a.connues }}</dd></dl>
+      {% if a.nb_erreurs %}<p class="small" style="margin:8px 0 0"><span class="chip warn">{{ a.nb_erreurs }} ligne{{ a.nb_erreurs|pluralize }} ignorée{{ a.nb_erreurs|pluralize }}</span> numéro ou date illisible (souvent une ligne de total).</p>{% endif %}
+      <button class="btn" name="quoi" value="appliquer" style="margin-top:12px">Appliquer l'import</button>
+    {% else %}<p class="muted">Indiquez les colonnes obligatoires pour voir l'aperçu.</p>{% endif %}
+  </section>
+</div>
+</form>
+{% if a.exemples %}<section class="card" aria-labelledby="t-ex"><h2 id="t-ex">Premières factures lues</h2><div class="tw"><table>
+  <thead><tr><th>N°</th><th>Client</th><th>Date</th><th>Échéance</th><th class="n">HT</th><th class="n">Reste dû</th><th>Statut</th><th>Activité</th></tr></thead>
+  <tbody>{% for x in a.exemples %}<tr><td>{{ x.numero }}</td><td>{{ x.client_nom }}</td><td>{{ x.date|date:"d/m/Y" }}</td><td>{{ x.echeance|date:"d/m/Y" }}</td>
+    <td class="n">{{ x.montant_ht|euros }}</td><td class="n">{{ x.reste_du|euros }}</td><td>{{ x.statut_lib }}</td><td>{{ x.activite_lib }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}

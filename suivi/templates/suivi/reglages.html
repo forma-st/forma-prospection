@@ -1,0 +1,42 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Budget et trésorerie{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub">Saisis une fois, mis à jour quand vous voulez</div><h1>Budget et trésorerie</h1></div></div>
+
+<div class="grid g2e">
+  <section class="card" id="solde" aria-labelledby="t-solde"><h2 id="t-solde">Solde du compte</h2>
+    <p class="small muted" style="margin:-4px 0 10px">Le point de départ de la trésorerie estimée. Reportez le solde bancaire (Pennylane ou banque) de temps en temps.</p>
+    {% if solde %}<p style="margin:0 0 10px">Dernier relevé : <b>{{ solde.montant|euros:0 }}</b> au {{ solde.au|date:"d/m/Y" }}{% if solde.par %} ({{ solde.par.first_name|default:solde.par.username }}){% endif %}.</p>{% endif %}
+    <form method="post" class="row">{% csrf_token %}<input type="hidden" name="quoi" value="solde"><input type="hidden" name="annee" value="{{ annee }}">
+      <label class="f">Solde (€)<input type="text" name="montant" inputmode="decimal" required placeholder="24 500"></label>
+      <label class="f">Au<input type="date" name="au" value="{{ aujourd_hui|date:'Y-m-d' }}"></label>
+      <button class="btn" style="align-self:flex-end">Enregistrer</button></form>
+  </section>
+  <section class="card" aria-labelledby="t-ch"><h2 id="t-ch">Charges fixes du mois</h2>
+    <p class="small muted" style="margin:-4px 0 10px">Ce qui sort chaque mois, avec le jour du prélèvement : salaires, loyer, URSSAF, abonnements.</p>
+    {% if charges %}<div class="tw"><table><tbody>{% for c in charges %}<tr><td>{{ c.libelle }}</td><td class="n">le {{ c.jour }}</td><td class="n">{{ c.montant|euros:0 }}</td>
+      <td class="n"><form method="post">{% csrf_token %}<input type="hidden" name="quoi" value="suppr_charge"><input type="hidden" name="pk" value="{{ c.pk }}"><input type="hidden" name="annee" value="{{ annee }}"><button class="btn sm ghost" aria-label="Supprimer {{ c.libelle }}">Supprimer</button></form></td></tr>{% endfor %}
+      <tr><td class="b">Total par mois</td><td></td><td class="n b">{{ total_charges|euros:0 }}</td><td></td></tr></tbody></table></div>{% endif %}
+    <form method="post" class="row" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="quoi" value="charge"><input type="hidden" name="annee" value="{{ annee }}">
+      <label class="f" style="flex:1">Libellé<input type="text" name="libelle" required maxlength="120" placeholder="Salaires"></label>
+      <label class="f">Montant (€)<input type="text" name="montant" inputmode="decimal" required size="9"></label>
+      <label class="f">Jour<input type="number" name="jour" min="1" max="31" value="5" style="width:64px"></label>
+      <button class="btn sec" style="align-self:flex-end">Ajouter</button></form>
+  </section>
+</div>
+
+<section class="card" id="budget" aria-labelledby="t-bud">
+  <div class="row between"><h2 id="t-bud">Budget de facturation {{ annee }}, HT</h2>
+    <nav class="seg-f" aria-label="Année"><a href="?annee={{ annee|add:-1 }}#budget">{{ annee|add:-1 }}</a><a aria-current="true" href="?annee={{ annee }}#budget">{{ annee }}</a><a href="?annee={{ annee|add:1 }}#budget">{{ annee|add:1 }}</a></nav></div>
+  <p class="small muted">Remplissez la ligne « Total », ou détaillez par activité : le total est alors la somme des activités. Vous pouvez coller les montants depuis Excel, case par case.</p>
+  {% if n1 %}<form method="post" class="row" style="margin-bottom:10px">{% csrf_token %}<input type="hidden" name="quoi" value="proposer"><input type="hidden" name="annee" value="{{ annee }}">
+    <span class="small">Partir du facturé {{ annee|add:-1 }} ({{ n1|euros:0 }}), mois par mois,</span>
+    <label class="small">plus <input type="number" name="taux" value="5" step="1" style="width:64px" aria-label="Pourcentage"> %</label>
+    <button class="btn sm ghost">Proposer le budget</button></form>{% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="quoi" value="budget"><input type="hidden" name="annee" value="{{ annee }}">
+    <div class="tw"><table class="grille-bud"><thead><tr><th></th>{% for m in mois_courts %}<th class="n">{{ m }}</th>{% endfor %}<th class="n">Année</th></tr></thead>
+      <tbody>{% for l in grille %}<tr><th scope="row">{{ l.libelle }}</th>{% for m, v in l.mois %}<td><input type="text" inputmode="decimal" name="b_{{ l.cle }}_{{ m }}" value="{% if v != '' %}{{ v|floatformat:0 }}{% endif %}" aria-label="{{ l.libelle }}, mois {{ m }}"></td>{% endfor %}
+        <td class="n b">{% if l.total %}{{ l.total|euros:0 }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    <button class="btn" style="margin-top:10px">Enregistrer le budget</button></form>
+</section>
+{% endblock %}

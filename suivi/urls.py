@@ -10,4 +10,11 @@ urlpatterns = [
     path("affaire/<int:pk>/action/", views.affaire_action, name="affaire_action"),
     path("equipe/", views.equipe, name="equipe"),
     path("signaler/", views.signaler, name="signaler"),
+    path("pilotage/", views.pilotage, name="pilotage"),
+    path("chiffres/", views.chiffres, name="chiffres"),
+    path("impayes/", views.impayes_liste, name="impayes"),
+    path("facture/<int:pk>/", views.facture, name="facture"),
+    path("importer/", views.importer, name="importer"),
+    path("importer/<int:pk>/", views.import_apercu, name="import_apercu"),
+    path("reglages/", views.reglages, name="reglages"),
 ]

@@ -12,3 +12,32 @@ def initiales(u):
     nom = u.get_full_name() or u.first_name or u.username
     ini = "".join(m[0] for m in nom.split()[:2]).upper() or nom[:1].upper()
     return format_html('<span class="qui" data-n="{}" title="{}">{}</span>', sum(map(ord, u.username)) % 4, nom, ini)
+
+
+@register.filter
+def keur(v):
+    """Montant compact pour les chiffres clés : 12,4 k€ ; 850 € sous 1 000 €."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "—"
+    if abs(v) < 1000:
+        return f"{v:,.0f} €".replace(",", "\u202f")
+    return f"{v / 1000:,.1f} k€".replace(",", "\u202f").replace(".", ",").replace(",0 k€", " k€")
+
+
+@register.filter
+def signe(v):
+    """Écart en pourcentage avec son signe : +4 %, −12 %."""
+    if v is None:
+        return "—"
+    return f"+{v} %" if v >= 0 else f"\u2212{-v} %"
+
+
+@register.simple_tag(takes_context=True)
+def avec(context, **kw):
+    """Paramètres de l'URL courante, en remplaçant ceux donnés : liens des filtres."""
+    q = context["request"].GET.copy()
+    for k, v in kw.items():
+        q[k] = v
+    return "?" + q.urlencode()

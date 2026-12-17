@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -9,11 +10,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from prospection.models import Activite, Compte, Tache
+from prospection.services.imports import lire_fichier
 from prospection.views import _ctx, _retour_sur
 
 from . import regles
-from .models import Affaire
-from .services import activite, affaires
+from .models import Affaire, Budget, ChargeFixe, Facture, ImportFactures, Solde
+from .services import activite, affaires, factures, impayes
+from .services import chiffres as chiffres_service
+from .services import pilotage as pilotage_service
 
 
 def _date(v: str):
@@ -134,4 +138,152 @@ def equipe(request):
     return render(request, "suivi/equipe.html", _ctx(
         request, mois=mois, debut=debut, fil=activite.fil_equipe(debut), compteurs=activite.compteurs(debut), aujourd_hui=timezone.localdate(),
         surveiller=activite.a_surveiller(),
+    ))
+
+
+# ---- Lot 2 : pilotage, chiffres, impayés, import, réglages ----
+
+def _entier(v, defaut, mini, maxi):
+    try:
+        return max(mini, min(maxi, int(v)))
+    except (TypeError, ValueError):
+        return defaut
+
+
+@login_required
+def pilotage(request):
+    return render(request, "suivi/pilotage.html", _ctx(request, t=pilotage_service.tableau(), aujourd_hui=timezone.localdate()))
+
+
+@login_required
+def chiffres(request):
+    j = timezone.localdate()
+    g = request.GET
+    annee = _entier(g.get("annee"), j.year, 2000, 2100)
+    mois = _entier(g.get("mois"), j.month if annee == j.year else 12, 1, 12)
+    t = chiffres_service.tableau(annee, mois, "cumul" if g.get("periode") == "cumul" else "mois",
+                                 g.get("comparer") if g.get("comparer") in ("budget", "m1", "n1") else "budget",
+                                 g.get("activite") if g.get("activite") in regles.LIBELLES_ACTIVITES else "", j)
+    return render(request, "suivi/chiffres.html", _ctx(
+        request, t=t, annees=chiffres_service.annees_disponibles(), activites=regles.ACTIVITES, mois_noms=chiffres_service.MOIS,
+        maj=factures.derniere_mise_a_jour(), activite_libelle=regles.LIBELLES_ACTIVITES.get(t["activite"], ""),
+    ))
+
+
+@login_required
+def impayes_liste(request):
+    j = timezone.localdate()
+    tout = request.GET.get("vue") == "tout"
+    return render(request, "suivi/impayes.html", _ctx(
+        request, lignes=impayes.liste(j, seulement_retard=not tout), tout=tout, totaux=impayes.totaux(j),
+        paliers=regles.PALIERS_RELANCE, maj=factures.derniere_mise_a_jour(),
+    ))
+
+
+@login_required
+def facture(request, pk):
+    f = get_object_or_404(Facture.objects.select_related("compte"), pk=pk)
+    j = timezone.localdate()
+    if request.method == "POST":
+        niveau = _entier(request.POST.get("niveau"), 0, 0, 4)
+        if niveau:
+            impayes.marquer_faite(f, niveau, request.user, request.POST.get("note", ""))
+            messages.success(request, f"{regles.LIBELLES_PALIER[niveau]} notée. Elle apparaît dans le fil de la fiche client.")
+        return redirect(_retour_sur(request, reverse("suivi:impayes")))
+    retard = (j - f.echeance).days if f.reste_du > 0 else 0
+    fait = max([r.niveau for r in f.relances.all()], default=0)
+    du = impayes.niveau_du(retard)
+    niveau = _entier(request.GET.get("niveau"), max(1, min(4, du if du > fait else fait + 1)), 1, 4)
+    objet, texte = impayes.brouillon(f, niveau, request.user, j)
+    contact = f.compte.contact_principal() if f.compte_id else None
+    return render(request, "suivi/facture.html", _ctx(
+        request, f=f, retard=retard, fait=fait, du=du, niveau=niveau, objet=objet, texte=texte, contact=contact,
+        paliers=regles.PALIERS_RELANCE, relances=f.relances.select_related("par"),
+    ))
+
+
+@login_required
+def importer(request):
+    if request.method == "POST" and request.FILES.get("fichier"):
+        fic = request.FILES["fichier"]
+        if fic.size > 15 * 1024 * 1024:
+            messages.error(request, "Fichier trop lourd (15 Mo au plus).")
+            return redirect("suivi:importer")
+        contenu = fic.read()
+        try:
+            entetes, _ = lire_fichier(fic.name, contenu)
+        except Exception:
+            entetes = []
+        if not entetes:
+            messages.error(request, "Fichier illisible. Déposez l'export des factures clients en Excel (.xlsx) ou CSV.")
+            return redirect("suivi:importer")
+        imp = ImportFactures.objects.create(nom=fic.name[:255], contenu=contenu, correspondance=factures.deviner(entetes), par=request.user)
+        return redirect("suivi:import_apercu", pk=imp.pk)
+    return render(request, "suivi/importer.html", _ctx(request, historique=ImportFactures.objects.filter(applique_le__isnull=False)[:12]))
+
+
+@login_required
+def import_apercu(request, pk):
+    imp = get_object_or_404(ImportFactures, pk=pk)
+    entetes, rows = lire_fichier(imp.nom, bytes(imp.contenu))
+    if request.method == "POST":
+        imp.correspondance = [c if c in factures.CHAMPS else "" for c in (request.POST.getlist("col") or imp.correspondance)][:len(entetes)]
+        imp.save(update_fields=["correspondance"])
+        if request.POST.get("quoi") == "appliquer":
+            if factures.manquants(imp.correspondance):
+                messages.error(request, "Indiquez d'abord les colonnes obligatoires.")
+            else:
+                st = factures.appliquer(imp, request.user)
+                messages.success(request, f"{st['creees']} factures ajoutées, {st['mises_a_jour']} mises à jour, "
+                                           f"{st['rattachees']} rattachées à une fiche client." + (f" {st['rejets']} lignes ignorées." if st["rejets"] else ""))
+                return redirect("suivi:pilotage")
+        return redirect("suivi:import_apercu", pk=imp.pk)
+    manque = factures.manquants(imp.correspondance)
+    colonnes = [{"entete": h, "champ": (imp.correspondance + [""] * len(entetes))[i], "exemple": next((r[i] for r in rows if r[i]), "")}
+                for i, h in enumerate(entetes)]
+    return render(request, "suivi/import_apercu.html", _ctx(
+        request, imp=imp, colonnes=colonnes, champs=factures.CHAMPS, manque=manque, a=None if manque else factures.apercu(imp),
+    ))
+
+
+@login_required
+def reglages(request):
+    j = timezone.localdate()
+    annee = _entier(request.GET.get("annee") or request.POST.get("annee"), j.year, 2000, 2100)
+    if request.method == "POST":
+        quoi = request.POST.get("quoi")
+        if quoi == "budget":
+            for cle in [""] + [k for k, _ in regles.ACTIVITES]:
+                for m in range(1, 13):
+                    v = request.POST.get(f"b_{cle or 'total'}_{m}", "").strip()
+                    if v:
+                        Budget.objects.update_or_create(annee=annee, mois=m, activite=cle, defaults={"montant": affaires.montant(v)})
+                    else:
+                        Budget.objects.filter(annee=annee, mois=m, activite=cle).delete()
+            messages.success(request, f"Budget {annee} enregistré.")
+        elif quoi == "proposer":
+            taux = affaires.montant(request.POST.get("taux") or "0")
+            base = chiffres_service.facture_par_mois(annee - 1)
+            for m, v in enumerate(base, 1):
+                Budget.objects.update_or_create(annee=annee, mois=m, activite="", defaults={"montant": (v * (1 + taux / 100)).quantize(Decimal("1"))})
+            messages.success(request, f"Budget {annee} proposé : facturé {annee - 1} + {taux} %. Ajustez les mois si besoin.")
+        elif quoi == "charge" and request.POST.get("libelle", "").strip():
+            ChargeFixe.objects.create(libelle=request.POST["libelle"].strip()[:120], montant=affaires.montant(request.POST.get("montant")),
+                                      jour=_entier(request.POST.get("jour"), 5, 1, 31))
+            messages.success(request, "Charge ajoutée.")
+        elif quoi == "suppr_charge":
+            ChargeFixe.objects.filter(pk=request.POST.get("pk")).delete()
+            messages.success(request, "Charge supprimée.")
+        elif quoi == "solde" and request.POST.get("montant", "").strip():
+            Solde.objects.create(montant=affaires.montant(request.POST["montant"]), au=_date(request.POST.get("au", "")) or j, par=request.user)
+            messages.success(request, "Solde enregistré. La trésorerie estimée repart de ce montant.")
+        return redirect(f"{reverse('suivi:reglages')}?annee={annee}")
+    lignes = [("total", "Total (si vous ne détaillez pas)")] + list(regles.ACTIVITES)
+    valeurs = {(b.activite or "total", b.mois): b.montant for b in Budget.objects.filter(annee=annee)}
+    grille = [{"cle": k, "libelle": lib, "mois": [(m, valeurs.get((k, m), "")) for m in range(1, 13)],
+               "total": sum((valeurs.get((k, m), 0) for m in range(1, 13)), Decimal("0"))} for k, lib in lignes]
+    return render(request, "suivi/reglages.html", _ctx(
+        request, annee=annee, grille=grille, mois_courts=chiffres_service.MOIS_COURTS, charges=ChargeFixe.objects.all(),
+        total_charges=sum((c.montant for c in ChargeFixe.objects.all()), Decimal("0")), solde=Solde.objects.first(), aujourd_hui=j,
+        n1=sum(chiffres_service.facture_par_mois(annee - 1), Decimal("0")),
     ))
