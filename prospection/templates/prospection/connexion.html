@@ -5,10 +5,11 @@
 <link rel="stylesheet" href="{% static 'prospection/app.css' %}">
 <script>try{var t=localStorage.getItem('pm-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script></head>
 <body><main style="min-height:100%;display:flex;align-items:center;justify-content:center;padding:16px">
-<form method="post" class="card grid" style="gap:12px;width:min(380px,100%)">{% csrf_token %}
-  <div><h1 style="color:var(--accent)">Forma Prospect</h1><div class="sub">FORMA'ST · outil interne</div></div>
+<form method="post" class="card grid connexion" style="gap:14px;width:min(400px,100%)">{% csrf_token %}
+  <div class="brand"><span class="marque" aria-hidden="true">F</span><span class="brand-t"><b>Forma Prospect</b><span>FORMA'ST · outil interne</span></span></div>
+  <h1>Connexion</h1>
   {% if form.errors %}<ul class="messages"><li class="error">Identifiant ou mot de passe incorrect.</li></ul>{% endif %}
   <label class="f">Identifiant<input type="text" name="username" autofocus required autocomplete="username"></label>
-  <label class="f">Mot de passe<input type="password" name="password" required autocomplete="current-password" style="padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface)"></label>
-  <input type="hidden" name="next" value="{{ next }}"><button class="btn">Se connecter</button>
+  <label class="f">Mot de passe<input type="password" name="password" required autocomplete="current-password"></label>
+  <input type="hidden" name="next" value="{{ next }}"><button class="btn connexion-ok">Se connecter</button>
 </form></main></body></html>

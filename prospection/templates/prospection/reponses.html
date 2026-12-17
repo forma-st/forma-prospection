@@ -5,9 +5,9 @@
 <div class="grid g2a">
   <div class="card"><div class="list">{% for x in liste %}<a class="li" href="?id={{ x.pk }}" style="text-decoration:none;color:var(--fg);{% if r and x.pk == r.pk %}background:var(--surface-2);margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:6px{% endif %}">
     <span class="dot {% if not x.traite %}info{% endif %}"></span><div class="grow"><div class="row between"><b>{{ x.contact|default:x.expediteur }}</b><span class="small muted">{{ x.cree_le|date:"d/m H:i" }}</span></div>
-    <div class="small">{{ x.compte.nom|default:"" }}</div><div class="row" style="margin-top:3px"><span class="chip {% if x.classe == 'interesse' %}ok{% elif x.classe == 'opposition' or x.classe == 'rebond' %}bad{% elif x.classe == 'autre' %}info{% else %}warn{% endif %}">{{ x.get_classe_display }} · {{ x.confiance }} %</span>{% if x.traite %}<span class="chip">traitée</span>{% endif %}</div></div></a>
+    <div class="small">{{ x.compte.nom|default:"" }}</div><div class="row" style="margin-top:3px"><span class="chip {% if x.classe == 'interesse' %}ok{% elif x.classe == 'opposition' or x.classe == 'rebond' %}bad{% elif x.classe == 'autre' %}info{% else %}warn{% endif %}">{{ x.get_classe_display }}{% if x.confiance is not None %} · {{ x.confiance }} %{% endif %}</span>{% if x.traite %}<span class="chip">traitée</span>{% endif %}</div></div></a>
   {% empty %}<p class="muted">Aucune réponse pour l'instant. Elles arrivent ici dès qu'une boîte d'envoi a sa relève IMAP configurée.</p>{% endfor %}</div></div>
-  {% if r %}<div class="card"><div class="row between"><h2>{{ r.objet }}</h2><span class="chip">{{ r.get_classe_display }} · confiance {{ r.confiance }} %</span></div>
+  {% if r %}<div class="card"><div class="row between"><h2>{{ r.objet }}</h2><span class="chip">{{ r.get_classe_display }}{% if r.confiance is not None %} · confiance {{ r.confiance }} %{% endif %}</span></div>
     <p class="small muted">De {{ r.expediteur }}{% if r.compte %} · <a href="{% url 'prospection:compte' r.compte_id %}">{{ r.compte.nom }}</a>{% endif %} · {{ r.cree_le|date:"d/m/Y H:i" }}</p>
     <div class="mail">{{ r.corps|truncatechars:4000 }}</div>
     {% if origine %}<details style="margin-top:8px"><summary>Message d'origine : {{ origine.objet }}</summary><div class="mail small">{{ origine.corps|truncatechars:2000 }}</div></details>{% endif %}

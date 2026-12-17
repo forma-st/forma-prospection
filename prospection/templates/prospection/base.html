@@ -12,7 +12,7 @@
 <body>
 <div class="app">
   <nav class="nav" aria-label="Navigation principale">
-    <div class="brand"><b>Forma Prospect</b><span>FORMA'ST · outil interne</span></div>
+    <div class="brand"><span class="marque" aria-hidden="true">F</span><span class="brand-t"><b>Forma Prospect</b><span>FORMA'ST · outil interne</span></span></div>
     {% with n=request.resolver_match.url_name %}
     <div class="grp">Au quotidien</div>
     <a href="{% url 'prospection:journee' %}" class="{% if n == 'journee' %}on{% endif %}"><span class="lbl">{% icone 'journee' %}<span>Ma journée</span></span></a>

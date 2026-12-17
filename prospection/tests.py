@@ -1266,3 +1266,39 @@ class StatistiquesEmails(TestCase):
         self.assertIn("https://formast.example/sst?utm_source=forma-prospect&utm_medium=email&utm_campaign=ehpad-et-medico-social&utm_content=etape-2.", t)
         self.assertIn("https://autre.example/page", t)
         self.assertNotIn("d1@", t)
+
+
+class ThemeEtDonneesManquantes(TestCase):
+    """Le thème « verre » s'applique partout, et aucune valeur technique (« None ») ne s'affiche."""
+
+    def setUp(self):
+        self.u = User.objects.create_user("julie", password="x", is_staff=True, is_superuser=True)
+        self.client.force_login(self.u)
+        self.c = vexin()
+
+    def test_reponse_sans_confiance(self):
+        from .models import Message
+        m = Message.objects.create(compte=self.c, sens="entrant", statut="recu", objet="RE : formation", corps="Oui", classe="interesse")
+        for url in ["/prospection/", f"/prospection/reponses/?id={m.pk}"]:
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, 200, url)
+            self.assertNotContains(r, "None", msg_prefix=url)
+        m.confiance = 92
+        m.save()
+        self.assertContains(self.client.get(f"/prospection/reponses/?id={m.pk}"), "confiance 92 %")
+
+    def test_marque_et_connexion(self):
+        self.assertContains(self.client.get("/prospection/"), 'class="marque"')
+        self.client.logout()
+        r = self.client.get("/connexion/")
+        self.assertContains(r, 'class="marque"')
+        self.assertNotContains(r, 'style="padding:6px 9px')
+
+    def test_theme_apres_les_modules(self):
+        """La couche de thème est à la fin du CSS, et les liserés d'accent sont redéclarés après elle."""
+        from pathlib import Path
+        css = (Path(__file__).resolve().parent / "static/prospection/app.css").read_text()
+        theme = css.index("Thème « verre » appliqué à toute l'interface")
+        self.assertGreater(theme, css.index("Tableau de bord (Chiffres)"))
+        self.assertGreater(css.index(".card.suivi{border-top:3px"), theme)
+        self.assertIn("--anneau", css[theme:])

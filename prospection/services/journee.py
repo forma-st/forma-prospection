@@ -43,7 +43,7 @@ def actions(utilisateur) -> list[Action]:
     for r in Message.objects.filter(sens="entrant", traite=False).select_related("compte", "contact")[:30]:
         liste.append(Action(
             cle=f"r{r.pk}", icone="reponses", titre=f"Traiter la réponse de {r.contact or r.expediteur}", sous_titre=r.compte.nom if r.compte else "",
-            raison=f"Classée « {r.get_classe_display()} » ({r.confiance} %) : {r.objet}", priorite=100 if r.classe == "interesse" else 85,
+            raison=f"Classée « {r.get_classe_display()} »{f' ({r.confiance} %)' if r.confiance is not None else ''} : {r.objet}", priorite=100 if r.classe == "interesse" else 85,
             url=f"/prospection/reponses/?id={r.pk}", bouton="Traiter", chaud=r.classe == "interesse",
         ))
     n_valider = Message.objects.filter(sens="sortant", statut="a_valider").count()

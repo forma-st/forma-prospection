@@ -4,7 +4,9 @@ Source de vérité pour tout nouvel écran (extrait de `prospection/static/prosp
 
 ## 1. Thème
 
-**Sobre, dense, chaleureux : un outil de travail.** Fond neutre chaud, une seule couleur d'accent (le rouge FORMA'ST), des chiffres en Space Grotesk. L'écran sert une tâche ; la décoration n'apporte rien. Clair et sombre à parité.
+**Sobre, dense, chaleureux : un outil de travail, en verre.** Fond neutre chaud éclairé de trois halos très doux (`--fond-ambiance`), surfaces en verre dépoli (transparence, flou, reflet en haut, ombre légère), une seule couleur d'accent (le rouge FORMA'ST), des chiffres en Space Grotesk. Formes reprises de shadcn/ui (champs, onglets en pilule, boutons) et de Tremor (badges teintés, cartes de chiffres, graphiques), sans installer ces bibliothèques. L'écran sert une tâche : le verre habille, il ne décore pas. Clair et sombre à parité.
+
+**Verre** : jetons `--verre`, `--verre-2` (dégradé de la surface), `--verre-fort` (contrôles, tableaux, fenêtres : plus opaque pour le texte), `--verre-bord`, `--verre-reflet`, `--verre-ombre` ; ombres `--ombre-xs` (contrôles) et `--ombre-sm` (élément actif) ; anneau de focus `--anneau` (3 px d'accent à 22 %). Rayons : `--r-carte` 16 px (cartes, tableaux), `--r-ctl` 9 px (boutons, champs), 18 px pour les widgets, 20 px pour les fenêtres, pilule pour les filtres. Le flou (`backdrop-filter`) reste réservé aux grandes surfaces (cartes, menu, colonnes, fenêtres), jamais aux petits éléments répétés.
 
 ## 2. Couleurs (jetons CSS, ne jamais écrire de valeur en dur)
 
@@ -47,6 +49,7 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 | Lettre repère | `.lettre` | Initiale d'une méthode (BEBEDC, SONCAS, CAP) |
 | Phrases à dire | `dl.dire` (`dt` court + `dd`) | Objections, techniques : « Accueillir / Demander », « Comment / Exemple » |
 | Classement | `ol.classement` (libellé + `b` nombre) | Petits palmarès (objections de la semaine) |
+| Marque | `.brand` > `.marque` (symbole « F ») + `.brand-t` | Menu et page de connexion |
 | Widget | `section.widget` > `header.w-tete` + `.w-corps` ; options `.w-seg` (choix) et `.w-bascule` (oui/non) | Tableau de bord des chiffres uniquement |
 | Chiffre clé | `.w-kpi` : libellé, valeur + pastille d'écart `.badge-e`, sous-texte, courbe `.w-tendance` (`graphiques.tendance`) | Inspiré des cartes KPI de Tremor |
 | Jauge à repère | `.jauge` > `i` (avancement) + `b.repere` (rythme attendu) | Objectif face à un rythme |
@@ -57,7 +60,7 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 ## 5. Mise en page
 
 - Navigation latérale 232 px ; contenu `.wrap` 1 240 px max ; espacement de base 4 px (gaps 4 · 6 · 8 · 12 · 16).
-- Grilles : `.g2` (1,6 / 1), `.g2e` (moitiés), `.g3`. Rayon : `--radius` (8 px) pour les cartes, 6 px pour les boutons et champs, 20 px pour les pastilles.
+- Grilles : `.g2` (1,6 / 1), `.g2e` (moitiés), `.g3`. Rayons : voir « Verre » (16 px cartes, 9 px contrôles).
 - Ombres : aucune sur les cartes. Seuls les éléments flottants (menu, barre collante) en ont une.
 
 ## 6. À faire / à éviter
@@ -70,8 +73,9 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 - Le mouvement seulement en réponse à un geste (ouvrir, déplacer), et coupé par `prefers-reduced-motion`.
 
 **À éviter**
-- Dégradés, ombres décoratives, cartes identiques à la chaîne, émojis en guise d'icônes.
-  Exception unique : les widgets du tableau de bord des chiffres (`.widget`, fond `.tdb-fond`) ont un effet verre (transparence, flou, reflet, ombre légère, coins de 18 px), à la demande de l'équipe. Ne pas l'étendre aux autres écrans.
+- Dégradés ou ombres en dehors des jetons du verre ; cartes identiques à la chaîne ; émojis en guise d'icônes.
+- Texte posé directement sur un fond très transparent : utiliser `--verre-fort` dès qu'il y a du texte dense (tableaux, champs, fenêtres).
+- Une couche de thème qui écrase un liseré d'accent : les variantes (`.card.suivi`, `.card.nudge`, `.card.creneau`) sont redéclarées après le thème.
 - Deux axes verticaux sur un même graphique : faire deux graphiques.
 - Une couleur seule pour porter un sens (toujours un mot ou un chiffre avec).
 - Des numéros (1, 2, 3) sur ce qui n'est pas une vraie suite ordonnée.

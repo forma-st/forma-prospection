@@ -445,7 +445,7 @@ details.plier>summary h2{margin:0}
 .ag-liste li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:baseline;padding:5px 8px;border-radius:6px;font-size:13px}
 .ag-liste .h{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px} .ag-liste .ti{font-weight:500;min-width:0}
 
-/* ---- Tableau de bord (Chiffres) : widgets « verre », seule exception permise aux ombres et dégradés ---- */
+/* ---- Tableau de bord (Chiffres) : widgets « verre » (le même verre habille ensuite toute l'interface, voir la fin du fichier) ---- */
 :root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--gris-serie:#bdb7ad;
   --verre:rgba(255,255,255,.72);--verre-2:rgba(255,255,255,.5);--verre-bord:rgba(255,255,255,.9);--verre-reflet:rgba(255,255,255,.75);
   --verre-ombre:0 1px 2px rgba(31,35,40,.05),0 12px 32px -16px rgba(31,35,40,.28)}
@@ -589,3 +589,136 @@ i.s1{background:var(--s1)} i.s2{background:var(--s2)} i.s3{background:var(--s3)}
 @media (max-width:560px){.w-anneau{grid-template-columns:1fr}.anneau{max-width:200px;margin:0 auto}.gr-zone{grid-template-columns:44px minmax(0,1fr)}.gr-x,.gr-leg,.gr-table{margin-left:44px}
   .gr-x span:nth-child(even){display:none}.w-kpi .v{font-size:22px}}
 @media (prefers-reduced-motion:reduce){.widget.maj{animation:none}.gr-pt,.gr-col::before,.arc{transition:none}}
+
+/* ==== Thème « verre » appliqué à toute l'interface ====
+   Repris du tableau de bord des Chiffres, avec des formes inspirées de shadcn/ui (champs, onglets, boutons)
+   et de Tremor (badges teintés, cartes de chiffres). Le texte garde des fonds assez opaques pour rester lisible ;
+   le flou d'arrière-plan est réservé aux grandes surfaces. */
+:root{--r-carte:16px;--r-ctl:9px;
+  --verre-fort:rgba(255,255,255,.86);
+  --ombre-xs:0 1px 2px rgba(31,35,40,.06);
+  --ombre-sm:0 1px 2px rgba(31,35,40,.06),0 2px 6px -2px rgba(31,35,40,.10);
+  --anneau:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent);
+  --fond-ambiance:radial-gradient(900px 480px at 0% 0%,color-mix(in srgb,var(--accent-soft) 85%,transparent),transparent 70%),
+                  radial-gradient(900px 520px at 100% 10%,color-mix(in srgb,var(--info-soft) 90%,transparent),transparent 70%),
+                  radial-gradient(800px 520px at 60% 100%,color-mix(in srgb,var(--ok-soft) 55%,transparent),transparent 70%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--verre-fort:rgba(38,39,44,.88);
+  --ombre-xs:0 1px 2px rgba(0,0,0,.35);--ombre-sm:0 1px 2px rgba(0,0,0,.35),0 2px 8px -2px rgba(0,0,0,.45)}}
+:root[data-theme="dark"]{--verre-fort:rgba(38,39,44,.88);--ombre-xs:0 1px 2px rgba(0,0,0,.35);--ombre-sm:0 1px 2px rgba(0,0,0,.35),0 2px 8px -2px rgba(0,0,0,.45)}
+
+body{background:var(--fond-ambiance),var(--bg);background-attachment:fixed}
+.tdb-fond::before{display:none} /* le fond d'ambiance est désormais celui de toute l'application */
+h1{font-size:24px;letter-spacing:-.02em}
+
+/* Surfaces */
+.card,.kpi,.li-panel{border-radius:var(--r-carte);border:1px solid var(--verre-bord);
+  background:linear-gradient(165deg,var(--verre),var(--verre-2));
+  box-shadow:var(--verre-ombre),inset 0 1px 0 var(--verre-reflet);
+  -webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25)}
+.card{padding:16px 18px}
+.card.suivi{border-top:3px solid var(--accent)} .card.nudge,.card.creneau{border-left:3px solid var(--accent)}
+.li-panel{border-color:color-mix(in srgb,var(--info) 45%,transparent)}
+.kpi{padding:14px 16px;gap:4px} .kpi .v{font-size:26px;line-height:1.15}
+.tw{border-radius:var(--r-carte);border:1px solid var(--verre-bord);background:var(--verre-fort);
+  box-shadow:var(--verre-ombre),inset 0 1px 0 var(--verre-reflet)}
+.card .tw{box-shadow:none;background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.sticky{box-shadow:var(--verre-ombre),inset 0 1px 0 var(--verre-reflet);background:var(--verre-fort)}
+.out{border-radius:12px;background:color-mix(in srgb,var(--surface-2) 75%,transparent)}
+.confirm{border-radius:12px}
+
+/* Menu latéral et barre du haut */
+.nav{background:color-mix(in srgb,var(--surface) 62%,transparent);border-right:1px solid var(--verre-bord);
+  -webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:inset -1px 0 0 color-mix(in srgb,var(--line) 60%,transparent)}
+.nav a{border-radius:10px;padding:7px 10px;transition:background .12s,color .12s}
+.nav a:hover{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.nav a.on{background:var(--verre-fort);color:var(--accent);box-shadow:var(--ombre-sm),inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}
+.nav .foot{border-top-color:color-mix(in srgb,var(--line) 70%,transparent)}
+.search{border-radius:12px;border-color:color-mix(in srgb,var(--line) 80%,transparent);background:var(--verre-fort);box-shadow:var(--ombre-xs);min-height:38px;transition:box-shadow .12s,border-color .12s}
+.search:focus-within{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:var(--anneau)}
+.iconbtn{border-radius:10px;background:var(--verre-fort);border-color:color-mix(in srgb,var(--line) 80%,transparent);box-shadow:var(--ombre-xs)}
+.iconbtn:hover{background:var(--surface)}
+
+/* Boutons (proportions shadcn, marque FORMA'ST) */
+.btn{border-radius:var(--r-ctl);padding:7px 14px;min-height:34px;font-weight:550;
+  box-shadow:0 1px 2px color-mix(in srgb,var(--accent) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.18);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 92%,#fff),var(--accent));transition:filter .12s,box-shadow .12s,background-color .12s}
+.btn:hover{filter:brightness(1.06)}
+.btn:focus-visible{outline:none;box-shadow:var(--anneau)}
+.btn.sec{background:var(--verre-fort);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);box-shadow:var(--ombre-xs)}
+.btn.ghost{background:var(--verre-fort);border-color:color-mix(in srgb,var(--line) 85%,transparent);color:var(--fg);box-shadow:var(--ombre-xs)}
+.btn.sec:hover,.btn.ghost:hover{filter:none;background:var(--surface)}
+.btn.sm{padding:4px 10px;min-height:28px;border-radius:8px}
+
+/* Champs */
+input[type=text],input[type=email],input[type=number],input[type=date],input[type=time],input[type=url],input[type=search],input[type=password],input[type=file],select,textarea{
+  border-radius:var(--r-ctl);border:1px solid color-mix(in srgb,var(--line) 90%,transparent);background:var(--verre-fort);
+  padding:7px 10px;min-height:34px;box-shadow:var(--ombre-xs);transition:border-color .12s,box-shadow .12s}
+textarea{min-height:0}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:var(--anneau)}
+.search input,.search input[type=search]{border:0;background:transparent;box-shadow:none;min-height:0;padding:8px 0}
+.search input:focus-visible{box-shadow:none}
+
+/* Tableaux */
+th{background:transparent;color:var(--muted);font-weight:550;border-bottom-color:color-mix(in srgb,var(--line) 90%,transparent)}
+th,td{padding:10px 12px} td{border-bottom-color:color-mix(in srgb,var(--line) 65%,transparent)}
+tbody tr{transition:background .12s} tbody tr:hover td{background:color-mix(in srgb,var(--fg) 3%,transparent)}
+
+/* Onglets, filtres, sélecteurs (formes shadcn) */
+.tabs{display:flex;width:fit-content;max-width:100%;gap:2px;padding:3px;border:0;border-radius:12px;background:color-mix(in srgb,var(--fg) 6%,transparent);margin-bottom:12px}
+.tabs a{border:0;border-radius:9px;padding:6px 12px;color:var(--muted);transition:background .12s,color .12s}
+.tabs a:hover{color:var(--fg)}
+.tabs a.on{background:var(--verre-fort);color:var(--fg);box-shadow:var(--ombre-sm)}
+.views a{border-color:color-mix(in srgb,var(--line) 85%,transparent);background:var(--verre-fort);box-shadow:var(--ombre-xs);padding:5px 13px;transition:background .12s}
+.views a:hover{background:var(--surface)}
+.views a.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.seg-ctl{border:0;border-radius:11px;padding:3px;gap:2px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.seg-ctl a,.seg-ctl span{border:0;border-radius:8px;background:transparent;padding:5px 11px}
+.seg-ctl .on,.seg-ctl [aria-current],.seg-ctl a.sel{background:var(--verre-fort);color:var(--fg);box-shadow:var(--ombre-sm)}
+
+/* Pastilles (badges teintés à liseré, façon Tremor) */
+.chip{border-radius:7px;border:0;padding:2px 8px;font-weight:500;background:color-mix(in srgb,var(--fg) 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 12%,transparent)}
+.chip.ok,.chip.warn,.chip.bad,.chip.info{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent)}
+.ty{border-radius:6px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 22%,transparent)} .ty.tache{border:0}
+.tier{border-radius:7px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.badge{border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 12%,transparent);background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.nav a.on .badge{box-shadow:none}
+.messages li{border-radius:12px;box-shadow:var(--ombre-sm),inset 0 0 0 1px color-mix(in srgb,currentColor 22%,transparent)}
+
+/* Jauges et barres */
+.bar,.prog{border:0;border-radius:999px;background:color-mix(in srgb,var(--fg) 8%,transparent)} .bar i,.prog i{border-radius:999px}
+
+/* Pipeline (colonnes et cartes) */
+.kcol{border-radius:var(--r-carte);border:1px solid var(--verre-bord);background:color-mix(in srgb,var(--surface) 38%,transparent);
+  box-shadow:inset 0 1px 0 var(--verre-reflet);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.kc{border-radius:12px;border:1px solid var(--verre-bord);background:var(--verre-fort);box-shadow:var(--ombre-sm);transition:box-shadow .15s,transform .15s}
+.kc:hover{border-color:var(--verre-bord);box-shadow:var(--verre-ombre);transform:translateY(-1px)}
+.nba .ico{border-radius:11px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.avatar{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 25%,transparent)}
+
+/* Fenêtres */
+.ev-dlg{border-radius:20px;border:1px solid var(--verre-bord);background:var(--verre-fort);
+  -webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);
+  box-shadow:0 24px 64px -16px rgba(0,0,0,.35),inset 0 1px 0 var(--verre-reflet)}
+.ev-dlg::backdrop{background:rgba(20,20,22,.32);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+
+@media (max-width:760px){
+  .nav{border-right:0;border-bottom:1px solid var(--verre-bord);box-shadow:var(--ombre-sm)}
+  .card{padding:14px}
+}
+@media (prefers-reduced-motion:reduce){.kc:hover{transform:none}}
+
+/* Marque : symbole et nom */
+.brand{flex-direction:row;align-items:center;gap:10px}
+.brand-t{display:flex;flex-direction:column;min-width:0} .brand .brand-t{color:inherit;font-size:inherit} .brand-t>span{color:var(--muted);font-size:12px}
+.brand .marque{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:10px;
+  font:700 17px/1 var(--font-display);color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 80%,#fff),var(--accent) 60%,color-mix(in srgb,var(--accent) 80%,#000));
+  box-shadow:0 2px 6px -1px color-mix(in srgb,var(--accent) 45%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+@media (max-width:760px){.brand .marque{display:inline-flex;width:28px;height:28px;font-size:15px}.brand .brand-t{display:flex}.brand-t>span{display:none}}
+
+/* Trésorerie du pilotage : barres arrondies, le solde connu plein, les semaines estimées plus claires */
+.treso{border-bottom-color:color-mix(in srgb,var(--line) 80%,transparent)}
+.treso .sem i{border-radius:6px 6px 2px 2px;background:color-mix(in srgb,var(--s1) 55%,transparent)}
+.treso .sem:first-child i{background:var(--s1)}
+.treso .sem.neg i{background:var(--bad)}
+.connexion{padding:28px} .connexion .brand{padding:0 0 6px} .connexion h1{font-size:20px}
+.connexion input{width:100%} .connexion-ok{justify-content:center;min-height:38px;margin-top:4px}
