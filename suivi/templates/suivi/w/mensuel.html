@@ -1,0 +1,3 @@
+{% load prospection_tags suivi_tags %}{% if w.g.vide %}<p class="w-vide">Aucune facture sur {{ t.annee }} ni {{ t.annee|add:-1 }}. <a href="{% url 'suivi:importer' %}">Importer l'export Pennylane</a>.</p>
+{% else %}{% include "suivi/_graphe.html" with g=w.g %}
+<p class="w-note">Total {{ t.annee }} : {{ t.total_annee|euros:0 }}{% if t.budget_annee %}, pour un budget de {{ t.budget_annee|euros:0 }}{% endif %}.{% if w.g.courant is not None %} {% if w.options.forme == 'barre' %}Le mois en cours est hachuré{% else %}Le dernier point est le mois en cours{% endif %} : il n'est pas fini.{% endif %}</p>{% endif %}

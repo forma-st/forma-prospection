@@ -1,0 +1,8 @@
+{% load prospection_tags suivi_tags %}{% if t.prevision %}
+<div class="w-entete-chiffre"><span class="v">{{ t.prevision.attendu|keur }}</span><span class="small muted">attendus sur {{ t.annee }}</span>
+  {% if t.prevision.taux is not None %}<span class="badge-e {% if t.prevision.taux >= 100 %}up{% else %}dn{% endif %}">{{ t.prevision.taux }} % du budget déjà sûr</span>{% endif %}</div>
+<div class="prev" role="img" aria-label="{% for s in t.prevision.segments %}{{ s.libelle }} {{ s.montant|euros:0 }}{% if not forloop.last %}, {% endif %}{% endfor %}">{% for s in t.prevision.segments %}<i class="{{ s.cle }}" style="width:{{ s.part|pc }}%" title="{{ s.libelle }} : {{ s.montant|euros:0 }}"></i>{% endfor %}</div>
+<dl class="kv prev-l">{% for s in t.prevision.segments %}<dt><span class="pastille {{ s.cle }}"></span>{{ s.libelle }}</dt><dd>{{ s.montant|euros:0 }}</dd>{% endfor %}
+  <dt class="b">Sûr (facturé + signé)</dt><dd class="b">{{ t.prevision.sur|euros:0 }}</dd></dl>
+<p class="w-note">Probable et possible : pondérés par la probabilité, signature prévue d'ici le 31/12.</p>
+{% else %}<p class="w-vide">La prévision s'affiche pour l'année en cours, toutes activités confondues.</p>{% endif %}

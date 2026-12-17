@@ -1,0 +1,19 @@
+{% load prospection_tags suivi_tags %}<figure class="gr">
+  <div class="gr-zone">
+    <div class="gr-y" aria-hidden="true">{% for k in g.ticks %}<span style="top:{{ k.y|pc }}%">{{ k.v|keur }}</span>{% endfor %}</div>
+    <div class="gr-plot">
+      {% for k in g.ticks %}<i class="gr-grille{% if k.v == 0 %} zero{% endif %}" style="top:{{ k.y|pc }}%"></i>{% endfor %}
+      {% for b in g.barres %}<i class="gr-b c-{{ b.cle }}{% if b.partiel %} part{% endif %}{% if b.neg %} neg{% endif %}" style="left:{{ b.x|pc }}%;width:{{ b.l|pc }}%;top:{{ b.haut|pc }}%;height:{{ b.h|pc }}%"></i>{% endfor %}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        {% for l in g.lignes %}{% if l.aire %}<path class="gr-aire c-{{ l.cle }}" d="{{ l.aire }}"/>{% endif %}<path class="gr-l c-{{ l.cle }}{% if l.pointille %} pointille{% endif %}" d="{{ l.d }}" vector-effect="non-scaling-stroke"/>{% endfor %}
+      </svg>
+      {% for p in g.points %}<i class="gr-pt c-{{ p.cle }}" style="left:{{ p.x|pc }}%;top:{{ p.y|pc }}%"></i>{% endfor %}
+      {% for c in g.colonnes %}<div class="gr-col" style="left:{{ c.x|pc }}%;width:{{ c.l|pc }}%" tabindex="0" aria-label="{{ c.txt }}{% for v in c.valeurs %}, {{ v.nom }} {{ v.v|euros:0 }}{% endfor %}">
+        <div class="gr-bulle" role="tooltip"><b>{{ c.txt }}</b>{% for v in c.valeurs %}<span><i class="c-{{ v.cle }}"></i>{{ v.nom }}<b>{{ v.v|euros:0 }}</b></span>{% empty %}<span class="muted">Rien</span>{% endfor %}</div></div>{% endfor %}
+    </div>
+  </div>
+  <div class="gr-x" aria-hidden="true">{% for l in g.libelles %}<span style="left:{{ l.x|pc }}%" {% if l.courant %}class="courant"{% endif %}>{{ l.txt }}</span>{% endfor %}</div>
+  {% if g.legende|length > 1 %}<figcaption class="gr-leg">{% for s in g.legende %}<span class="{{ s.forme }}"><i class="c-{{ s.cle }}"></i>{{ s.nom }}</span>{% endfor %}</figcaption>{% endif %}
+  <details class="gr-table"><summary>Voir les chiffres</summary><div class="tw"><table><thead><tr><th></th>{% for h in g.table.tete %}<th class="n">{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for lib, vals in g.table.lignes %}<tr><th scope="row">{{ lib }}</th>{% for v in vals %}<td class="n">{% if v is None %}—{% else %}{{ v|euros:0 }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+</figure>

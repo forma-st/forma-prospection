@@ -1,0 +1,5 @@
+{% load prospection_tags suivi_tags %}{% if w.g.sans_solde %}<p class="w-vide">Saisissez le solde du compte pour voir la trésorerie à venir. <a href="{% url 'suivi:reglages' %}">Budget et trésorerie</a></p>
+{% else %}<div class="w-entete-chiffre"><span class="v">{{ w.g.s.solde.montant|keur }}</span><span class="small muted">au {{ w.g.s.solde.au|date:"d/m" }}</span>
+  {% if w.g.s.premier_negatif %}<span class="badge-e dn">Passe sous zéro la semaine du {{ w.g.s.premier_negatif.debut|date:"d/m" }}</span>{% elif w.g.s.plus_bas %}<span class="badge-e">Point bas {{ w.g.s.plus_bas.solde|keur }}, semaine du {{ w.g.s.plus_bas.debut|date:"d/m" }}</span>{% endif %}</div>
+{% include "suivi/_graphe.html" with g=w.g %}
+{% if w.g.s.en_retard_exclu %}<p class="w-note">{{ w.g.s.en_retard_exclu|euros:0 }} de factures en retard ne sont pas comptés : leur date d'encaissement est incertaine.</p>{% endif %}{% endif %}

@@ -1,0 +1,12 @@
+{% load prospection_tags suivi_tags %}{% if w.g.vide %}<p class="w-vide">Aucune facture sur la période.</p>
+{% elif w.options.forme == 'anneau' %}<div class="w-anneau">
+  <svg viewBox="0 0 42 42" class="anneau" role="img" aria-label="{% for a in w.g.arcs %}{{ a.txt }} {{ a.part|floatformat:0 }} %{% if not forloop.last %}, {% endif %}{% endfor %}">
+    <circle cx="21" cy="21" r="15.915" class="anneau-fond"/>
+    {% for a in w.g.arcs %}<circle cx="21" cy="21" r="15.915" class="arc s{{ a.slot }}" stroke-dasharray="{{ a.trace|pc }} 100" stroke-dashoffset="-{{ a.debut|pc }}" transform="rotate(-90 21 21)"><title>{{ a.txt }} : {{ a.v|euros:0 }}</title></circle>{% endfor %}
+    <text x="21" y="20.5" class="anneau-v">{{ w.g.total|keur }}</text><text x="21" y="25.5" class="anneau-l">facturé</text>
+  </svg>
+  <ul class="w-leg-v">{% for a in w.g.arcs %}<li><i class="s{{ a.slot }}"></i><span>{{ a.txt }}</span><b>{{ a.v|keur }}</b><span class="muted">{{ a.part|floatformat:0 }} %</span></li>{% endfor %}</ul></div>
+{% elif w.options.forme == 'barres' %}<ul class="hbarres">{% for l in w.g.barres.lignes %}<li><span class="txt">{{ l.txt }}</span><span class="piste"><i class="s{{ l.slot }}" style="width:{{ l.pct.v|pc }}%"></i></span><b>{{ l.v|keur }}</b></li>{% endfor %}</ul>
+{% else %}<div class="tw"><table><thead><tr><th>Activité</th><th class="n">Facturé</th><th class="n">Budget</th><th class="n">Écart</th><th class="n">{{ t.annee|add:-1 }}</th></tr></thead>
+  <tbody>{% for a in t.activites %}<tr><td><a href="{% avec activite=a.cle %}">{{ a.libelle }}</a></td><td class="n">{{ a.facture|euros:0 }}</td><td class="n">{% if a.budget %}{{ a.budget|euros:0 }}{% else %}—{% endif %}</td>
+    <td class="n {% if a.ecart is not None %}{% if a.ecart >= 0 %}up{% else %}dn{% endif %}{% endif %}">{{ a.ecart|signe }}</td><td class="n">{{ a.n1|euros:0 }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}

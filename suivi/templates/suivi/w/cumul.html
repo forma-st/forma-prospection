@@ -1,0 +1,5 @@
+{% load prospection_tags suivi_tags %}{% if w.g.vide %}<p class="w-vide">Pas encore de facture importée pour comparer.</p>
+{% else %}<div class="w-entete-chiffre"><span class="v">{{ w.g.a_date|keur }}</span><span class="small muted">à fin {{ w.g.mois_lib }}</span>
+  {% if w.g.ecart_bu is not None %}<span class="badge-e {% if w.g.ecart_bu >= 0 %}up{% else %}dn{% endif %}">{{ w.g.ecart_bu|signe }} budget</span>{% endif %}
+  {% if w.g.ecart_n1 is not None %}<span class="badge-e {% if w.g.ecart_n1 >= 0 %}up{% else %}dn{% endif %}">{{ w.g.ecart_n1|signe }} sur {{ t.annee|add:-1 }}</span>{% endif %}</div>
+{% include "suivi/_graphe.html" with g=w.g %}{% endif %}

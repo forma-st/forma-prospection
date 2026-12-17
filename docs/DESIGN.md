@@ -21,6 +21,8 @@ Source de vérité pour tout nouvel écran (extrait de `prospection/static/prosp
 
 Le sombre est défini deux fois (préférence système et `data-theme="dark"`) : tout nouveau jeton doit l'être aussi.
 
+**Séries des graphiques** : `--s1` à `--s5` (bleu, orange, vert, ambre, rose), dans cet ordre fixe, attribuées à l'entité (une activité garde sa couleur, même filtrée), jamais au rang. Cette année = `--accent`, l'an dernier = `--gris-serie`, budget = trait pointillé `--fg`. Le sombre a ses propres teintes, vérifiées sur `--surface-2`. Plusieurs séries : légende et tableau « Voir les chiffres » obligatoires (le contraste des teintes claires sur blanc est faible).
+
 ## 3. Typographie
 
 - **Space Grotesk** (`--font-display`) : titres, chiffres clés, montants, numéros. **Inter** (`--font-body`) : tout le reste. `font-variant-numeric: tabular-nums` partout.
@@ -45,6 +47,8 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 | Lettre repère | `.lettre` | Initiale d'une méthode (BEBEDC, SONCAS, CAP) |
 | Phrases à dire | `dl.dire` (`dt` court + `dd`) | Objections, techniques : « Accueillir / Demander », « Comment / Exemple » |
 | Classement | `ol.classement` (libellé + `b` nombre) | Petits palmarès (objections de la semaine) |
+| Widget | `section.widget` > `header.w-tete` + `.w-corps` ; options `.w-seg` (choix) et `.w-bascule` (oui/non) | Tableau de bord des chiffres uniquement |
+| Graphique | `{% include "suivi/_graphe.html" with g=… %}`, données par `services/graphiques.py` (`serie_temporelle`, `anneau`, `barres_horizontales`) | Barres, courbes, aires : un seul axe, info-bulle au survol, tableau des valeurs |
 
 ## 5. Mise en page
 
@@ -63,6 +67,8 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 
 **À éviter**
 - Dégradés, ombres décoratives, cartes identiques à la chaîne, émojis en guise d'icônes.
+  Exception unique : les widgets du tableau de bord des chiffres (`.widget`, fond `.tdb-fond`) ont un effet verre (transparence, flou, reflet, ombre légère, coins de 18 px), à la demande de l'équipe. Ne pas l'étendre aux autres écrans.
+- Deux axes verticaux sur un même graphique : faire deux graphiques.
 - Une couleur seule pour porter un sens (toujours un mot ou un chiffre avec).
 - Des numéros (1, 2, 3) sur ce qui n'est pas une vraie suite ordonnée.
 - Des formulaires de réglage affichés en permanence à côté de la tâche du jour : les replier (`<details>`).
@@ -76,7 +82,7 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 
 ## 8. Consignes pour l'agent
 
-- Réutiliser une classe existante avant d'en créer une. Avant d'en créer une, chercher son nom dans `app.css` et les gabarits : une classe générique (`.qui`, `.histo`) déjà prise ailleurs déforme l'autre écran. Préférer un nom propre au composant (`.barres-mois`, `.appelant`) ; toute nouvelle classe va dans `app.css`, groupée par module, avec ses variantes sombres si elle utilise une couleur.
+- Réutiliser une classe existante avant d'en créer une. Avant d'en créer une, chercher son nom dans `app.css` et les gabarits : une classe générique (`.qui`, `.histo`) déjà prise ailleurs déforme l'autre écran. Préférer un nom propre au composant (`.gr-barre`, `.appelant`) ; toute nouvelle classe va dans `app.css`, groupée par module, avec ses variantes sombres si elle utilise une couleur.
 - Jamais de couleur, taille ou rayon en dur hors de cette échelle.
 - Textes : français, vouvoiement, phrases courtes, pas de jargon technique.
 - Vérifier chaque écran rendu (capture) en clair, en sombre et à 375 px avant de livrer ; l'état vide aussi.

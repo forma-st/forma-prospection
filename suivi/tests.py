@@ -413,6 +413,119 @@ class AidesVente(Base):
         from pathlib import Path
         css = (Path(__file__).resolve().parent.parent / "prospection/static/prospection/app.css").read_text()
         self.assertNotIn(".histo{display:grid", css)
-        self.assertIn(".barres-mois{", css)
+        # Les widgets portent seulement « widget » : un nom de widget (w-kpis) ne doit pas reprendre une classe interne.
+        tdb = (Path(__file__).resolve().parent / "templates/suivi/chiffres.html").read_text()
+        self.assertNotIn('class="widget w-{{', tdb)
         tpl = (Path(__file__).resolve().parent.parent / "prospection/templates/prospection/journee.html").read_text()
         self.assertNotIn('class="qui"', tpl)
+
+
+# ---- Tableau de bord des chiffres (widgets personnalisables) ----
+import json  # noqa: E402
+
+from .models import TableauBord  # noqa: E402
+from .services import graphiques, tableau_bord  # noqa: E402
+
+
+class GraphiquesTests(TestCase):
+    def test_graduations_rondes_avec_zero(self):
+        g = graphiques.graduations(0, 13_400)
+        self.assertEqual(g[0], 0)
+        self.assertGreaterEqual(g[-1], 13_400)
+        pas = {b - a for a, b in zip(g, g[1:])}
+        self.assertEqual(len(pas), 1)
+        self.assertIn(pas.pop(), (1000, 2000, 2500, 5000, 10000))
+
+    def test_graduations_negatives_et_vides(self):
+        g = graphiques.graduations(-3000, 8000)
+        self.assertIn(0, g)
+        self.assertLessEqual(g[0], -3000)
+        self.assertTrue(graphiques.graduations(0, 0))
+
+    def test_serie_temporelle(self):
+        s = graphiques.serie_temporelle(["a", "b", "c"], [
+            {"cle": "r", "nom": "2026", "forme": "barre", "valeurs": [Decimal(10), Decimal(20), None]},
+            {"cle": "bu", "nom": "Budget", "forme": "pointille", "valeurs": [15, 15, 15]},
+            {"cle": "n1", "nom": "2025", "forme": "ligne", "valeurs": [5, 8, 9]},
+        ], courant=1)
+        self.assertEqual(s["courant"], 1)
+        self.assertEqual(len(s["barres"]), 2)  # la valeur manquante n'est pas dessinée
+        self.assertTrue(s["barres"][1]["partiel"])
+        # Légende dans l'ordre de lecture : an dernier, cette année, budget.
+        self.assertEqual([x["cle"] for x in s["legende"]], ["n1", "r", "bu"])
+        self.assertEqual(len(s["colonnes"]), 3)
+        self.assertEqual(len(s["table"]["lignes"]), 3)
+
+    def test_anneau(self):
+        a = graphiques.anneau([{"cle": "x", "v": 30}, {"cle": "y", "v": 10}])
+        self.assertEqual(a["total"], 40)
+        self.assertAlmostEqual(float(a["arcs"][0]["part"]), 75, places=1)
+
+
+class TableauBordTests(Base):
+    def test_disposition_par_defaut(self):
+        d = tableau_bord.disposition(self.m)
+        self.assertEqual([w["id"] for w in d], tableau_bord.ORDRE_DEFAUT)
+        self.assertTrue(all(w["visible"] for w in d))
+
+    def test_enregistrer_nettoie_et_complete(self):
+        d = tableau_bord.enregistrer(self.m, [
+            {"id": "cumul", "taille": 2, "options": {"forme": "ligne"}},
+            {"id": "inconnu"}, {"id": "cumul"},  # inconnu et doublon ignorés
+            {"id": "mensuel", "visible": False, "options": {"forme": "camembert", "n1": "non"}},
+        ])
+        self.assertEqual([w["id"] for w in d][:2], ["cumul", "mensuel"])
+        self.assertEqual(sorted(w["id"] for w in d), sorted(tableau_bord.ORDRE_DEFAUT))  # les autres sont ajoutés à la fin
+        cumul, mensuel = d[0], d[1]
+        self.assertEqual((cumul["taille"], cumul["options"]["forme"]), (2, "ligne"))
+        self.assertFalse(mensuel["visible"])
+        self.assertEqual(mensuel["options"]["forme"], "barre")  # valeur inconnue : défaut
+        self.assertEqual(mensuel["options"]["n1"], "non")
+        # Chacun a sa disposition.
+        self.assertEqual(tableau_bord.disposition(self.s)[0]["id"], "kpis")
+
+    def test_point_d_entree_json(self):
+        url = reverse("suivi:chiffres_disposition")
+        r = self.client.post(url, json.dumps({"widgets": [{"id": "tresorerie"}]}), content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["widgets"][0]["id"], "tresorerie")
+        self.assertEqual(self.client.post(url, "pas du json", content_type="application/json").status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        r = self.client.post(url, json.dumps({"retablir": True}), content_type="application/json")
+        self.assertEqual(r.json()["widgets"][0]["id"], "kpis")
+        self.assertFalse(TableauBord.objects.filter(utilisateur=self.m).exists())
+
+    def test_ecran_vide(self):
+        r = self.client.get(reverse("suivi:chiffres"))
+        self.assertEqual(r.status_code, 200)
+        for w in tableau_bord.ORDRE_DEFAUT:
+            self.assertContains(r, f'data-id="{w}"')
+        self.assertContains(r, "Saisissez le solde du compte")
+        self.assertContains(r, "Personnaliser")
+
+    def test_ecran_avec_donnees_et_toutes_les_options(self):
+        an = timezone.localdate().year
+        for i, (act, m) in enumerate([("sst", 1), ("mac", 2), ("incendie", 3)]):
+            d = date(an, m, 10)
+            Facture.objects.create(numero=f"T{i}", client_nom="C", activite=act, date=d, echeance=d, montant_ht=1000 * (i + 1), montant_ttc=1200 * (i + 1))
+            Facture.objects.create(numero=f"P{i}", client_nom="C", activite=act, date=d.replace(year=an - 1), echeance=d, montant_ht=800, montant_ttc=960)
+        Budget.objects.create(annee=an, mois=1, montant=2000)
+        Solde.objects.create(montant=5000)
+        ChargeFixe.objects.create(libelle="Loyer", montant=900, jour=5)
+        combinaisons = [
+            {"mensuel": {"forme": f, "n1": n, "budget": b}} for f in ("barre", "ligne", "aire") for n in ("oui", "non") for b in ("oui", "non")
+        ] + [{"cumul": {"forme": f}} for f in ("aire", "ligne")] + [{"activites": {"forme": f}} for f in ("anneau", "barres", "tableau")] \
+          + [{"tresorerie": {"forme": f}} for f in ("solde", "flux")]
+        for c in combinaisons:
+            tableau_bord.enregistrer(self.m, [{"id": k, "options": o} for k, o in c.items()])
+            r = self.client.get(reverse("suivi:chiffres"))
+            self.assertEqual(r.status_code, 200, c)
+            self.assertNotContains(r, "Saisissez le solde du compte")
+        self.assertContains(r, "Voir les chiffres")
+        self.assertContains(r, "SST")
+
+    def test_widget_masque_propose_a_l_ajout(self):
+        tableau_bord.enregistrer(self.m, [{"id": "pipeline", "visible": False}])
+        r = self.client.get(reverse("suivi:chiffres"))
+        self.assertNotContains(r, 'data-id="pipeline"')
+        self.assertContains(r, 'data-ajouter="pipeline"')

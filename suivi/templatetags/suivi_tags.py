@@ -52,3 +52,18 @@ def aides_vente():
     i = vente.creneau_routine(timezone.localtime().strftime("%H:%M"))
     return {"objections": vente.OBJECTIONS, "routine": vente.ROUTINE, "creneau": i,
             "maintenant": vente.ROUTINE[i] if i is not None else None}
+
+
+@register.filter
+def pc(v):
+    """Nombre pour le CSS (12.50), jamais localisé : « 12,5 % » casserait le style."""
+    try:
+        return f"{float(v):.2f}"
+    except (TypeError, ValueError):
+        return "0"
+
+
+@register.filter
+def opt(d, cle):
+    """Valeur d'une option de widget : {{ w.options|opt:'forme' }}."""
+    return (d or {}).get(cle, "")

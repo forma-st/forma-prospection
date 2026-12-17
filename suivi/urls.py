@@ -12,6 +12,7 @@ urlpatterns = [
     path("signaler/", views.signaler, name="signaler"),
     path("pilotage/", views.pilotage, name="pilotage"),
     path("chiffres/", views.chiffres, name="chiffres"),
+    path("chiffres/disposition/", views.chiffres_disposition, name="chiffres_disposition"),
     path("impayes/", views.impayes_liste, name="impayes"),
     path("facture/<int:pk>/", views.facture, name="facture"),
     path("importer/", views.importer, name="importer"),

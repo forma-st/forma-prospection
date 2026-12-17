@@ -182,3 +182,14 @@ class ObjectionEntendue(models.Model):
         ordering = ["-le"]
         verbose_name = "objection entendue"
         verbose_name_plural = "objections entendues"
+
+
+class TableauBord(models.Model):
+    """Disposition personnelle de l'écran Chiffres : ordre, taille, options et widgets masqués."""
+
+    utilisateur = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="tableau_bord")
+    widgets = models.JSONField(default=list, blank=True)
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "tableau de bord"

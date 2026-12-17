@@ -1,9 +1,11 @@
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -15,7 +17,7 @@ from prospection.views import _ctx, _retour_sur
 
 from . import regles, vente
 from .models import Affaire, Budget, ChargeFixe, Facture, ImportFactures, ReglagesSuivi, Solde
-from .services import activite, affaires, factures, impayes, objections
+from .services import activite, affaires, factures, impayes, objections, tableau_bord
 from .services import chiffres as chiffres_service
 from .services import pilotage as pilotage_service
 
@@ -171,10 +173,27 @@ def chiffres(request):
     t = chiffres_service.tableau(annee, mois, "cumul" if g.get("periode") == "cumul" else "mois",
                                  g.get("comparer") if g.get("comparer") in ("budget", "m1", "n1") else "budget",
                                  g.get("activite") if g.get("activite") in regles.LIBELLES_ACTIVITES else "", j)
+    ws = tableau_bord.widgets(request.user, t, j)
     return render(request, "suivi/chiffres.html", _ctx(
         request, t=t, annees=chiffres_service.annees_disponibles(), activites=regles.ACTIVITES, mois_noms=chiffres_service.MOIS,
         maj=factures.derniere_mise_a_jour(), activite_libelle=regles.LIBELLES_ACTIVITES.get(t["activite"], ""),
+        widgets=[w for w in ws if w["visible"]], masques=[w for w in ws if not w["visible"]],
+        disposition=[{k: w[k] for k in ("id", "taille", "visible", "options")} for w in ws],
     ))
+
+
+@login_required
+@require_POST
+def chiffres_disposition(request):
+    """Enregistre la disposition du tableau de bord (JSON), ou la rétablit par défaut."""
+    try:
+        d = json.loads(request.body or b"{}")
+    except ValueError:
+        return JsonResponse({"erreur": "Données illisibles."}, status=400)
+    if d.get("retablir"):
+        tableau_bord.retablir(request.user)
+        return JsonResponse({"ok": True, "widgets": tableau_bord.disposition(request.user)})
+    return JsonResponse({"ok": True, "widgets": tableau_bord.enregistrer(request.user, d.get("widgets"))})
 
 
 @login_required

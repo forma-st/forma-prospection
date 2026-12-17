@@ -1,0 +1,5 @@
+{% load prospection_tags suivi_tags %}{% if w.g.vide %}<p class="w-vide">Aucune affaire en cours. <a href="{% url 'suivi:nouvelle' %}">Créer une affaire</a>.</p>
+{% else %}<div class="w-entete-chiffre"><span class="v">{{ w.g.total|keur }}</span><span class="small muted">{{ w.g.nb }} affaire{{ w.g.nb|pluralize }}, {{ w.g.pondere|keur }} pondéré</span></div>
+<ul class="hbarres double">{% for l in w.g.lignes %}<li><span class="txt">{{ l.txt }} <span class="muted small">{{ l.nb }}</span></span>
+  <span class="piste" title="{{ l.txt }} : {{ l.montant|euros:0 }}, pondéré {{ l.pondere|euros:0 }}"><i class="c-montant" style="width:{{ l.pct.montant|pc }}%"></i><i class="c-pondere" style="width:{{ l.pct.pondere|pc }}%"></i></span><b>{{ l.montant|keur }}</b></li>{% endfor %}</ul>
+<p class="gr-leg"><span><i class="c-montant"></i>Montant</span><span><i class="c-pondere"></i>Pondéré par la probabilité</span> <a class="small" href="{% url 'suivi:pipeline' %}">Voir les affaires</a></p>{% endif %}

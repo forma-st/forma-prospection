@@ -7,7 +7,7 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
 - **Ma journée** : d'abord les urgences (réponses, e-mails à valider), puis la **feuille d'appels** du jour (numéro cliquable, échanges passés, résultat noté en un clic sans quitter la page, rappel calé sur un jour ouvré), puis les autres actions (relances de recyclage, prospects A). *Fait* / *Demain* et objectif du jour, appels notés compris.
 - **Suivi commercial** (module `suivi/`, lots 1 et 2) :
   - **Pilotage** : trésorerie estimée à 8 semaines, à encaisser et en retard, facturé de l'année et % du budget, liste « À décider » classée par urgence, impayés ; résumé envoyé chaque lundi matin ;
-  - **Chiffres** : mois ou cumul, comparés au budget, au mois précédent ou à l'année précédente, par activité, prévision de fin d'année ;
+  - **Chiffres** : tableau de bord personnalisable en widgets (graphiques en barres, courbes, aires, anneau, avec options), mois ou cumul, comparés au budget, au mois précédent ou à l'année précédente, par activité, prévision de fin d'année ;
   - **Impayés** : relances à J+7, J+15, J+30 (mise en demeure) et J+90 (recouvrement), brouillons prêts à copier, relances notées avec leur auteur ;
   - **Import des factures** : export Pennylane (CSV ou Excel), réimportable sans doublon ; **Budget et trésorerie** : budget mensuel, charges fixes, solde du compte ;
   - **Affaires** : pipeline en colonnes (Qualifiée, Proposition à faire, Devis envoyé, Négociation), montant, montant pondéré, filtre par personne, glisser-déposer pour changer d'étape ;

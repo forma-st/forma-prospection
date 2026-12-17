@@ -1,0 +1,9 @@
+{% load prospection_tags suivi_tags %}<div class="w-kpis">
+  <div class="w-kpi"><span class="l">Facturé{% if t.partiel %}, arrêté au {% now 'd/m' %}{% endif %}</span><span class="v">{{ t.valeur|keur }}</span></div>
+  <div class="w-kpi"><span class="l">{% if t.comparer == 'budget' and not t.a_budget %}Écart au budget{% else %}Par rapport {{ t.ref_libelle }}{% endif %}</span>
+    <span class="v {% if t.ecart is not None %}{% if t.ecart >= 0 %}up{% else %}dn{% endif %}{% endif %}">{% if t.ecart is not None %}<span aria-hidden="true">{% if t.ecart >= 0 %}▲{% else %}▼{% endif %}</span> {% endif %}{{ t.ecart|signe }}</span>
+    <span class="s">{% if t.comparer == 'budget' and not t.a_budget %}<a href="{% url 'suivi:reglages' %}?annee={{ t.annee }}">Saisir le budget {{ t.annee }}</a>{% else %}référence {{ t.ref|keur }}{% endif %}</span></div>
+  {% if t.prevision %}<div class="w-kpi"><span class="l">Signé, pas encore facturé</span><span class="v">{{ t.prevision.segments.1.montant|keur }}</span></div>
+  <div class="w-kpi"><span class="l">Probable d'ici fin décembre</span><span class="v">{{ t.prevision.segments.2.montant|keur }}</span><span class="s">devis et négociation, pondéré</span></div>
+  {% else %}<div class="w-kpi"><span class="l">Facturé sur l'année {{ t.annee }}</span><span class="v">{{ t.total_annee|keur }}</span></div>{% endif %}
+</div>
