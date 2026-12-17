@@ -1,0 +1,6 @@
+{% load prospection_tags suivi_tags %}{% if w.g.vide %}<p class="w-vide">Aucune facture sur {{ t.annee }}. <a href="{% url 'suivi:importer' %}">Importer les factures</a></p>
+{% else %}<div class="barlist-t"><span>Client</span><span>Facturé HT {{ t.annee }}</span></div>
+<ol class="barlist">{% for c in w.g.lignes %}<li><span class="barlist-b" style="width:{{ c.pct|pc }}%" aria-hidden="true"></span>
+  <span class="barlist-n">{% if c.compte %}<a href="{% url 'prospection:compte' c.compte %}">{{ c.txt }}</a>{% else %}{{ c.txt }}{% endif %}</span>
+  <b>{{ c.v|keur }}</b><span class="barlist-p">{{ c.part }} %</span></li>{% endfor %}</ol>
+<p class="w-note">{% if w.g.lignes|length < w.g.nb_clients %}Ces {{ w.g.lignes|length }} clients font {{ w.g.part_top }} % du facturé, sur {{ w.g.nb_clients }} clients.{% else %}{{ w.g.nb_clients }} client{{ w.g.nb_clients|pluralize }} sur l'année.{% endif %}</p>{% endif %}

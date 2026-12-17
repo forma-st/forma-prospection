@@ -103,3 +103,15 @@ def barres_horizontales(lignes: list[dict], cles: list[str]) -> dict:
     """Barres horizontales sur une échelle commune ; lignes : [{"txt", <cle>: valeur, ...}]."""
     haut = max([float(l.get(c) or 0) for l in lignes for c in cles] + [1.0])
     return {"lignes": [{**l, "pct": {c: float(l.get(c) or 0) / haut * 100 for c in cles}} for l in lignes], "max": haut}
+
+
+def tendance(valeurs: list) -> dict | None:
+    """Petite courbe de tendance (sans axe) pour une carte de chiffre clé : viewBox 0 0 100 32."""
+    pts = [(i, float(v)) for i, v in enumerate(valeurs) if v is not None]
+    if len(pts) < 2:
+        return None
+    n = max(len(valeurs) - 1, 1)
+    bas, haut = min(0.0, min(v for _, v in pts)), max(v for _, v in pts) or 1.0
+    xy = [(i / n * 100, 30 - (v - bas) / ((haut - bas) or 1) * 26) for i, v in pts]
+    d = "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in xy)
+    return {"d": d, "aire": f"{d} L{xy[-1][0]:.2f} 32 L{xy[0][0]:.2f} 32 Z", "fin": {"x": xy[-1][0], "y": xy[-1][1]}}

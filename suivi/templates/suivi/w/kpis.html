@@ -1,9 +1,22 @@
 {% load prospection_tags suivi_tags %}<div class="w-kpis">
-  <div class="w-kpi"><span class="l">Facturé{% if t.partiel %}, arrêté au {% now 'd/m' %}{% endif %}</span><span class="v">{{ t.valeur|keur }}</span></div>
-  <div class="w-kpi"><span class="l">{% if t.comparer == 'budget' and not t.a_budget %}Écart au budget{% else %}Par rapport {{ t.ref_libelle }}{% endif %}</span>
-    <span class="v {% if t.ecart is not None %}{% if t.ecart >= 0 %}up{% else %}dn{% endif %}{% endif %}">{% if t.ecart is not None %}<span aria-hidden="true">{% if t.ecart >= 0 %}▲{% else %}▼{% endif %}</span> {% endif %}{{ t.ecart|signe }}</span>
-    <span class="s">{% if t.comparer == 'budget' and not t.a_budget %}<a href="{% url 'suivi:reglages' %}?annee={{ t.annee }}">Saisir le budget {{ t.annee }}</a>{% else %}référence {{ t.ref|keur }}{% endif %}</span></div>
-  {% if t.prevision %}<div class="w-kpi"><span class="l">Signé, pas encore facturé</span><span class="v">{{ t.prevision.segments.1.montant|keur }}</span></div>
+  <div class="w-kpi">
+    <span class="l">Facturé{% if t.partiel %}, arrêté au {% now 'd/m' %}{% endif %}</span>
+    <div class="w-kpi-ligne"><span class="v">{{ t.valeur|keur }}</span>
+      {% if t.ecart is not None %}<span class="badge-e {% if t.ecart >= 0 %}up{% else %}dn{% endif %}"><span aria-hidden="true">{% if t.ecart >= 0 %}▲{% else %}▼{% endif %}</span> {{ t.ecart|signe }}</span>{% endif %}</div>
+    <span class="s">{% if t.comparer == 'budget' and not t.a_budget %}<a href="{% url 'suivi:reglages' %}?annee={{ t.annee }}">Saisir le budget {{ t.annee }}</a>{% else %}par rapport {{ t.ref_libelle }} : {{ t.ref|keur }}{% endif %}</span>
+    {% if w.g.tendance %}<svg class="w-tendance" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Tendance du facturé mensuel depuis janvier {{ t.annee }}">
+      <path class="aire" d="{{ w.g.tendance.aire }}"/><path class="trait" d="{{ w.g.tendance.d }}" vector-effect="non-scaling-stroke"/></svg>{% endif %}
+  </div>
+  <div class="w-kpi">
+    <span class="l">Objectif {{ t.annee }}</span>
+    {% if w.g.objectif %}{% with o=w.g.objectif %}
+    <div class="w-kpi-ligne"><span class="v">{{ o.pct }} %</span><span class="s">de {{ o.budget|keur }}</span></div>
+    <div class="jauge" role="img" aria-label="{{ o.pct }} % du budget annuel facturé ; rythme attendu à date {{ o.rythme|floatformat:0 }} %">
+      <i style="width:{{ o.barre|pc }}%"></i><b class="repere" style="left:{{ o.rythme|pc }}%" title="Rythme attendu à date : {{ o.rythme|floatformat:0 }} %"></b></div>
+    <span class="s {% if o.avance %}ok{% else %}bad{% endif %}">{% if o.avance %}En avance sur le rythme{% else %}En retard sur le rythme ({{ o.rythme|floatformat:0 }} % attendus){% endif %}</span>
+    {% endwith %}{% else %}<span class="v muted">—</span><span class="s"><a href="{% url 'suivi:reglages' %}?annee={{ t.annee }}">Saisir le budget {{ t.annee }}</a></span>{% endif %}
+  </div>
+  {% if t.prevision %}<div class="w-kpi"><span class="l">Signé, pas encore facturé</span><span class="v">{{ t.prevision.segments.1.montant|keur }}</span><span class="s">affaires gagnées depuis 6 mois</span></div>
   <div class="w-kpi"><span class="l">Probable d'ici fin décembre</span><span class="v">{{ t.prevision.segments.2.montant|keur }}</span><span class="s">devis et négociation, pondéré</span></div>
   {% else %}<div class="w-kpi"><span class="l">Facturé sur l'année {{ t.annee }}</span><span class="v">{{ t.total_annee|keur }}</span></div>{% endif %}
 </div>

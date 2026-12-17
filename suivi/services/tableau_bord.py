@@ -1,14 +1,16 @@
 """Tableau de bord personnalisable de l'écran Chiffres : catalogue des widgets, disposition par personne, données."""
 from __future__ import annotations
 
+from calendar import monthrange
 from copy import deepcopy
 from datetime import date
 from decimal import Decimal
 
+from django.db.models import Sum
 from django.utils import timezone
 
 from .. import regles
-from ..models import TableauBord
+from ..models import Facture, TableauBord
 from . import affaires, graphiques, tresorerie
 from .chiffres import MOIS_COURTS, ZERO
 
@@ -24,11 +26,16 @@ CATALOGUE = {
     "prevision": {"titre": "Prévision de fin d'année", "desc": "Facturé, signé, probable et possible.", "taille": 1, "options": {}},
     "activites": {"titre": "Par activité", "desc": "SST, MAC SST, incendie, gestes et postures.", "taille": 1,
                   "options": {"forme": ("anneau", [("anneau", "Anneau"), ("barres", "Barres"), ("tableau", "Tableau")])}},
+    "objectif": {"titre": "Objectif de l'année", "desc": "Facturé face au budget annuel, et chaque mois face à son budget.", "taille": 1, "options": {}},
+    "clients": {"titre": "Meilleurs clients", "desc": "Les clients qui ont le plus facturé sur l'année.", "taille": 1,
+                "options": {"nb": ("5", [("5", "5"), ("10", "10")])}},
     "pipeline": {"titre": "Affaires en cours", "desc": "Montant et montant pondéré par étape.", "taille": 1, "options": {}},
     "tresorerie": {"titre": "Trésorerie à 8 semaines", "desc": "Solde estimé, encaissements et charges.", "taille": 2,
                    "options": {"forme": ("solde", [("solde", "Solde"), ("flux", "Entrées et sorties")])}},
 }
-ORDRE_DEFAUT = ["kpis", "mensuel", "cumul", "prevision", "activites", "pipeline", "tresorerie"]
+ORDRE_DEFAUT = ["kpis", "mensuel", "cumul", "prevision", "objectif", "clients", "activites", "pipeline", "tresorerie"]
+# Comparaison d'un mois à son budget : atteint, proche (90 % ou plus), en dessous.
+SEUIL_PROCHE = Decimal("0.9")
 
 
 def defaut() -> list[dict]:
@@ -121,6 +128,13 @@ def donnees(w: dict, t: dict, jour: date | None = None) -> dict | None:
                  ecart_bu=round(float((r - bu) / bu * 100)) if bu else None, ecart_n1=round(float((r - n1) / n1 * 100)) if n1 else None,
                  mois_lib=MOIS_COURTS[dernier - 1])
         return g
+    if k == "kpis":
+        return {"tendance": graphiques.tendance([x["r"] for x in b[:dernier]]), "objectif": _objectif(t, jour)}
+    if k == "objectif":
+        mois = _frise(b, jour)
+        return {**(_objectif(t, jour) or {}), "mois": mois, "encours": any(m["etat"] == "encours" for m in mois), "vide": not t["a_budget"]}
+    if k == "clients":
+        return _clients(an, t["activite"], int(o["nb"]))
     if k == "activites":
         lignes = [a for a in t["activites"] if a["facture"]]
         rangs = {c: i + 1 for i, (c, _) in enumerate(regles.ACTIVITES)}  # couleur liée à l'activité, jamais à son rang
@@ -150,6 +164,66 @@ def donnees(w: dict, t: dict, jour: date | None = None) -> dict | None:
         g.update(vide=False, s=s)
         return g
     return {}
+
+
+def _objectif(t: dict, jour: date) -> dict | None:
+    """Facturé de l'année / budget annuel, et le rythme attendu à date (part du budget des mois écoulés)."""
+    budget = t["budget_annee"]
+    if not budget:
+        return None
+    b = t["barres"]
+    en_cours = t["annee"] == jour.year
+    if en_cours:  # mois écoulés, plus le mois en cours au prorata des jours passés
+        jours_mois = monthrange(jour.year, jour.month)[1]
+        ecoules = sum((x["bu"] for x in b[:jour.month - 1]), ZERO) + b[jour.month - 1]["bu"] * jour.day / jours_mois
+    else:
+        ecoules = budget if t["annee"] < jour.year else ZERO
+    fait = t["total_annee"]
+    return {"fait": fait, "budget": budget, "pct": round(float(fait / budget * 100)),
+            "barre": min(float(fait / budget * 100), 100.0), "rythme": min(float(ecoules / budget * 100), 100.0),
+            "avance": fait >= ecoules, "reste": max(budget - fait, ZERO)}
+
+
+def _frise(b: list[dict], jour: date) -> list[dict]:
+    """Chaque mois face à son budget : état, libellé (jamais la couleur seule), montants."""
+    res = []
+    for x in b:
+        if x["futur"]:
+            etat, lib = "futur", "à venir"
+        elif not x["bu"]:
+            etat, lib = "sans", "pas de budget"
+        elif x["r"] >= x["bu"]:
+            etat, lib = "ok", "budget atteint"
+        elif x["r"] >= x["bu"] * SEUIL_PROCHE:
+            etat, lib = "proche", "à moins de 10 %"
+        else:
+            etat, lib = "sous", "sous le budget"
+        if x["partiel"] and etat != "ok":
+            etat, lib = "encours", "mois en cours"
+        res.append({"court": x["court"], "etat": etat, "lib": lib, "r": x["r"], "bu": x["bu"]})
+    return res
+
+
+def _clients(annee: int, activite: str, nb: int) -> dict:
+    """Clients classés par facturé HT sur l'année (BarList) ; regroupés par fiche, sinon par nom."""
+    qs = Facture.objects.filter(date__year=annee).exclude(statut="annulee")
+    if activite:
+        qs = qs.filter(activite=activite)
+    lignes = list(qs.values("compte_id", "compte__nom", "client_nom").annotate(v=Sum("montant_ht")).order_by("-v"))
+    groupes: dict = {}
+    for l in lignes:
+        cle = l["compte_id"] or l["client_nom"].strip().lower()
+        g = groupes.setdefault(cle, {"txt": l["compte__nom"] or l["client_nom"], "compte": l["compte_id"], "v": ZERO})
+        g["v"] += l["v"] or ZERO
+    tri = sorted(groupes.values(), key=lambda g: g["v"], reverse=True)
+    total = sum((g["v"] for g in tri), ZERO)
+    haut = tri[0]["v"] if tri else ZERO
+    for g in tri:
+        g["pct"] = float(g["v"] / haut * 100) if haut else 0.0
+        g["part"] = round(float(g["v"] / total * 100)) if total else 0
+    top = tri[:nb]
+    return {"lignes": top, "nb_clients": len(tri), "total": total, "vide": not tri,
+            "part_top": round(float(sum((g["v"] for g in top), ZERO) / total * 100)) if total else 0}
 
 
 def widgets(utilisateur, t: dict, jour: date | None = None) -> list[dict]:

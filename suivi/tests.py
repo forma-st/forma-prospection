@@ -529,3 +529,51 @@ class TableauBordTests(Base):
         r = self.client.get(reverse("suivi:chiffres"))
         self.assertNotContains(r, 'data-id="pipeline"')
         self.assertContains(r, 'data-ajouter="pipeline"')
+
+
+class ComposantsTremorTests(Base):
+    """Tendance, jauge à repère, frise des mois et meilleurs clients."""
+
+    def test_tendance(self):
+        self.assertIsNone(graphiques.tendance([5]))
+        t = graphiques.tendance([0, 10, None, 20])
+        self.assertTrue(t["d"].startswith("M0.00 30.00"))
+        self.assertTrue(t["aire"].endswith("Z"))
+
+    def test_objectif_rythme_au_prorata(self):
+        an = 2026
+        for m in range(1, 13):
+            Budget.objects.create(annee=an, mois=m, montant=1000)
+        Facture.objects.create(numero="O1", client_nom="C", date=date(an, 3, 1), echeance=date(an, 3, 31), montant_ht=1200, montant_ttc=1440)
+        jour = date(an, 3, 16)  # mi-mars : 2 mois pleins + la moitié de mars
+        t = chiffres.tableau(an, 3, jour=jour)
+        o = tableau_bord._objectif(t, jour)
+        self.assertAlmostEqual(o["rythme"], 2516.13 / 12000 * 100, places=1)
+        self.assertFalse(o["avance"])
+        self.assertEqual(o["pct"], 10)
+        frise = tableau_bord._frise(t["barres"], jour)
+        self.assertEqual([m["etat"] for m in frise[:4]], ["sous", "sous", "ok", "futur"])
+        self.assertIsNone(tableau_bord._objectif(chiffres.tableau(an + 1, 1, jour=jour), jour))
+
+    def test_frise_mois_en_cours_et_proche(self):
+        b = [{"court": "a", "r": Decimal(950), "bu": Decimal(1000), "futur": False, "partiel": False},
+             {"court": "b", "r": Decimal(100), "bu": Decimal(1000), "futur": False, "partiel": True},
+             {"court": "c", "r": Decimal(0), "bu": Decimal(0), "futur": False, "partiel": False}]
+        self.assertEqual([m["etat"] for m in tableau_bord._frise(b, date(2026, 2, 3))], ["proche", "encours", "sans"])
+
+    def test_meilleurs_clients_regroupes(self):
+        c = Compte.objects.create(nom="Clinique A")
+        an = timezone.localdate().year
+        d = date(an, 1, 5)
+        for i, (nom, compte, ht) in enumerate([("Clinique A", c, 500), ("CLINIQUE A SAS", c, 700), ("Mairie B", None, 900), ("mairie b ", None, 100), ("Garage C", None, 50)]):
+            Facture.objects.create(numero=f"M{i}", client_nom=nom, compte=compte, date=d, echeance=d, montant_ht=ht, montant_ttc=ht)
+        Facture.objects.create(numero="MX", client_nom="Annulé", date=d, echeance=d, montant_ht=9999, montant_ttc=9999, statut="annulee")
+        g = tableau_bord._clients(an, "", 2)
+        self.assertEqual(g["nb_clients"], 3)
+        self.assertEqual([(x["txt"], x["v"]) for x in g["lignes"]], [("Clinique A", 1200), ("Mairie B", 1000)])
+        self.assertEqual(g["lignes"][0]["pct"], 100.0)
+        self.assertEqual(g["part_top"], 98)
+        r = self.client.get(reverse("suivi:chiffres"))
+        self.assertContains(r, "Meilleurs clients")
+        self.assertContains(r, reverse("prospection:compte", args=[c.pk]))
+        self.assertContains(r, "Saisir le budget")  # objectif sans budget

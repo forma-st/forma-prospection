@@ -1,0 +1,10 @@
+{% load prospection_tags suivi_tags %}{% if w.g.vide %}<p class="w-vide">Pas de budget pour {{ t.annee }}. <a href="{% url 'suivi:reglages' %}?annee={{ t.annee }}">Saisir le budget</a></p>
+{% else %}<div class="w-entete-chiffre"><span class="v">{{ w.g.fait|keur }}</span><span class="small muted">sur {{ w.g.budget|keur }}</span>
+  <span class="badge-e {% if w.g.avance %}up{% else %}dn{% endif %}">{{ w.g.pct }} %</span></div>
+<div class="jauge grande" role="img" aria-label="{{ w.g.pct }} % du budget annuel facturé ; rythme attendu à date {{ w.g.rythme|floatformat:0 }} %">
+  <i style="width:{{ w.g.barre|pc }}%"></i><b class="repere" style="left:{{ w.g.rythme|pc }}%"></b></div>
+<p class="jauge-l"><span>{% if w.g.avance %}En avance sur le rythme attendu{% else %}En retard sur le rythme attendu{% endif %} ({{ w.g.rythme|floatformat:0 }} % à date, trait vertical)</span><span>Reste {{ w.g.reste|keur }}</span></p>
+<ol class="frise" aria-label="Chaque mois face à son budget">{% for m in w.g.mois %}
+  <li class="frise-m e-{{ m.etat }}" tabindex="0" aria-label="{{ m.court }} : {{ m.lib }}{% if m.etat != 'futur' %}, {{ m.r|euros:0 }} pour {{ m.bu|euros:0 }}{% endif %}"><i></i><span class="frise-x">{{ m.court }}</span>
+    <span class="gr-bulle" role="tooltip"><b>{{ m.court }} : {{ m.lib }}</b>{% if m.etat != 'futur' %}<span>Facturé<b>{{ m.r|euros:0 }}</b></span><span>Budget<b>{{ m.bu|euros:0 }}</b></span>{% endif %}</span></li>{% endfor %}</ol>
+<p class="gr-leg"><span><i class="e-ok"></i>Budget atteint</span><span><i class="e-proche"></i>À moins de 10 %</span><span><i class="e-sous"></i>En dessous</span>{% if w.g.encours %}<span><i class="e-encours"></i>Mois en cours</span>{% endif %}</p>{% endif %}

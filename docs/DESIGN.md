@@ -48,6 +48,10 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 | Phrases à dire | `dl.dire` (`dt` court + `dd`) | Objections, techniques : « Accueillir / Demander », « Comment / Exemple » |
 | Classement | `ol.classement` (libellé + `b` nombre) | Petits palmarès (objections de la semaine) |
 | Widget | `section.widget` > `header.w-tete` + `.w-corps` ; options `.w-seg` (choix) et `.w-bascule` (oui/non) | Tableau de bord des chiffres uniquement |
+| Chiffre clé | `.w-kpi` : libellé, valeur + pastille d'écart `.badge-e`, sous-texte, courbe `.w-tendance` (`graphiques.tendance`) | Inspiré des cartes KPI de Tremor |
+| Jauge à repère | `.jauge` > `i` (avancement) + `b.repere` (rythme attendu) | Objectif face à un rythme |
+| Frise | `ol.frise` > `li.frise-m.e-ok / e-proche / e-sous / e-encours`, info-bulle `.gr-bulle`, légende obligatoire | Un état par période (mois face au budget) |
+| Liste à barres | `ol.barlist` (barre de fond `.barlist-b`, nom, montant, part) | Classements (meilleurs clients) |
 | Graphique | `{% include "suivi/_graphe.html" with g=… %}`, données par `services/graphiques.py` (`serie_temporelle`, `anneau`, `barres_horizontales`) | Barres, courbes, aires : un seul axe, info-bulle au survol, tableau des valeurs |
 
 ## 5. Mise en page
