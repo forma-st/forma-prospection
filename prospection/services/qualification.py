@@ -18,6 +18,9 @@ RESULTATS = {
     "pas_interesse": ("Pas intéressé", "Écarté", None, None),
 }
 STATUTS_A_TRAITER = ("Nouveau", "À qualifier", "À contacter")
+# Libellés courts de la feuille d'appels, dans l'ordre de fréquence en prospection téléphonique.
+BOUTONS_RESULTAT = [("injoignable", "Injoignable"), ("rappeler", "À rappeler"), ("interesse", "Intéressé"),
+                    ("rdv", "RDV fixé"), ("pas_maintenant", "Pas maintenant"), ("pas_interesse", "Pas intéressé")]
 
 
 def jours_ouvres(debut: date, n: int):
@@ -75,7 +78,7 @@ def noter_appel(c: Compte, resultat: str, texte: str = "", rappel: date | None =
         if "statut" in champs:
             Activite.objects.create(compte=c, type="statut", texte=f"Statut → {c.statut}", utilisateur=utilisateur)
     if jours_rappel is not None or (rappel and not report):
-        quand = rappel or aujourd_hui + timedelta(days=jours_rappel)
+        quand = rappel or jours_ouvres(aujourd_hui + timedelta(days=jours_rappel), 1)[0]  # jamais un week-end
         k = c.contact_principal()
         Tache.objects.create(compte=c, contact=k, type="appel", echeance=quand, assignee=utilisateur, origine="Suite d'appel",
                              titre=f"Rappeler {k.nom_complet if k and k.role != 'standard' else c.nom}")

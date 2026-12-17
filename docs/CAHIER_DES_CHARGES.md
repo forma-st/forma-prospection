@@ -486,7 +486,7 @@ Détail et sources : [COMPARATIF.md](COMPARATIF.md).
 
 | Amélioration | Description | Phase |
 |---|---|---|
-| **Ma journée** | Écran d'accueil : liste des prochaines actions classée par l'agent (réponses « intéressé », tâches en retard, échéances clients, prospects A sans contact), chacune avec sa raison en une ligne et trois boutons (action, Fait, Demain). Objectif d'actions du jour | P1 |
+| **Ma journée** | Écran d'accueil : liste des prochaines actions classée par l'agent (réponses « intéressé », tâches en retard, échéances clients, prospects A sans contact), chacune avec sa raison en une ligne et trois boutons (action, Fait, Demain). Les appels échus forment une feuille d'appels : prochain appel déplié avec numéro, échanges passés et résultat en un clic (rappel sur jour ouvré). Objectif d'actions du jour, appels notés compris | P1 |
 | **Compte rendu de la nuit** | Ce que l'agent a fait seul depuis la veille, avec un lien vers chaque élément | P2 |
 | **Pilote automatique** | Pour chaque activité (recherche, enrichissement, rédaction, relances clients, séquences de prospection, LinkedIn, tri des réponses, RDV, CRM) : *je le fais* / *l'agent propose* / *automatique*. LinkedIn est bloqué en manuel. Budget mensuel (IA + enrichissement) et plafond d'envois automatiques ; au-delà, retour en « propose ». Journal avec raisons et sources ; annulation possible 10 minutes | P2 |
 | **Passage de main** | Réponse « intéressé » : séquence arrêtée, notification Teams immédiate, 3 créneaux proposés depuis l'agenda, fiche de préparation | P2 |

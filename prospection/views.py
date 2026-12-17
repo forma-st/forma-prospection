@@ -51,6 +51,9 @@ def _ctx(request, **kw):
 @login_required
 def journee(request):
     actions = svc_journee.actions(request.user)
+    appels = svc_journee.appels(request.user)
+    d_abord = [a for a in actions if a.cle.startswith("r") or a.cle == "valider"]
+    ensuite = [a for a in actions if a not in d_abord]
     p = Parametres.get()
     faites = svc_journee.faites_aujourd_hui(request.user)
     recents = Signal.objects.select_related("compte").filter(actif=True)[:6]
@@ -59,7 +62,9 @@ def journee(request):
     from .models import AppelIA
     return render(request, "prospection/journee.html", _ctx(
         request, couts=couts_ia.mois_en_cours() if (redaction.ia_disponible() or AppelIA.objects.exists()) else None,
-        actions=actions[:12], reste=max(0, len(actions) - 12), total=len(actions), faites=faites,
+        d_abord=d_abord, ensuite=ensuite[:8], reste=max(0, len(ensuite) - 8), appels=appels, appels_notes=svc_journee.appels_notes_aujourd_hui(request.user),
+        appels_reportes=sum(1 for a in appels if a.retard > 0), boutons_resultat=qualification.BOUTONS_RESULTAT, faites=faites,
+        total=len(actions) + len(appels),
         objectif=p.objectif_actions_jour, pct=min(100, round(faites / max(1, p.objectif_actions_jour) * 100)), signaux=recents,
         nb_a=Compte.objects.filter(palier="A").exclude(statut__in=regles.STATUTS_INACTIFS).count(), bilan=bilan_nuit(), saison=regles.SAISONS[timezone.localdate().month],
         nb_actifs=Compte.objects.exclude(statut__in=regles.STATUTS_INACTIFS).count(),

@@ -1132,7 +1132,7 @@ class QualificationEtablissements(TestCase):
         self.g.refresh_from_db()
         self.assertEqual(self.g.statut, "À contacter")
         self.assertIn("Rappel prévu", msg)
-        self.assertEqual(Tache.objects.filter(compte=self.g, faite_le__isnull=True).get().echeance, timezone.localdate() + timedelta(days=2))
+        self.assertEqual(Tache.objects.filter(compte=self.g, faite_le__isnull=True).get().echeance, qualification.jours_ouvres(timezone.localdate() + timedelta(days=2), 1)[0])
         qualification.noter_appel(self.g, "pas_maintenant", utilisateur=self.u)
         self.g.refresh_from_db()
         self.assertEqual((self.g.statut, self.g.date_reprise), ("Pas maintenant", timezone.localdate() + timedelta(days=180)))
@@ -1157,4 +1157,56 @@ class QualificationEtablissements(TestCase):
         self.assertContains(r, 'href="tel:0325384110"')
         self.assertContains(r, "Reprise de contact (conseillée)")
         Tache.objects.all().delete()
-        self.assertContains(self.client.get("/prospection/"), "à qualifier sans appel prévu")
+        self.assertContains(self.client.get("/prospection/"), "attendent un premier appel")
+
+
+class FeuilleAppels(TestCase):
+    """Ma journée : les appels échus forment une feuille d'appels, notée sans quitter la page."""
+
+    def setUp(self):
+        from .services import qualification
+        self.u = User.objects.create_user("leo", password="x", is_staff=True, is_superuser=True)
+        self.client.force_login(self.u)
+        CSV = ImportsEtablissements.CSV
+        entetes, lignes = imports.lire_fichier("ehpad.csv", CSV.encode())
+        imp = ImportFichier.objects.create(nom_fichier="ehpad.csv", entetes=entetes, lignes=lignes, correspondance=imports.deviner_correspondance(entetes))
+        imports.appliquer(imp, self.u)
+        qualification.planifier_appels(Compte.objects.all(), 50, self.u, timezone.localdate())
+
+    def test_appels_separes_des_autres_actions(self):
+        from .services import journee
+        appels = journee.appels(self.u)
+        from .models import Tache
+        self.assertEqual(len(appels), Tache.objects.filter(type="appel", faite_le__isnull=True).count())
+        self.assertTrue(appels)
+        self.assertFalse([a for a in journee.actions(self.u) if a.icone == "appel"])
+        x = next(a for a in appels if a.tel)
+        self.assertRegex(x.tel, r"^0\d( \d\d){4}$")
+        self.assertTrue(x.tel_lien.startswith("tel:0"))
+
+    def test_noter_depuis_la_journee(self):
+        from .services import journee
+        r = self.client.get("/prospection/")
+        self.assertContains(r, "Appels du jour")
+        self.assertContains(r, 'href="tel:')
+        c = journee.appels(self.u)[0].compte
+        r = self.client.post(f"/prospection/compte/{c.pk}/action/", {"action": "appel_resultat", "resultat": "injoignable", "retour": "/prospection/"})
+        self.assertRedirects(r, "/prospection/", fetch_redirect_response=False)
+        self.assertNotIn(c, [a.compte for a in journee.appels(self.u)])
+        self.assertEqual(journee.faites_aujourd_hui(self.u), 1)
+        self.assertContains(self.client.get("/prospection/"), "1 noté aujourd")
+
+    def test_reporter_a_demain(self):
+        from .services import journee
+        a = journee.appels(self.u)[0]
+        self.client.post("/prospection/journee/action/", {"cle": f"t{a.tache.pk}", "quoi": "demain"})
+        self.assertNotIn(a.tache.pk, [x.tache.pk for x in journee.appels(self.u)])
+
+    def test_rappel_jamais_le_week_end(self):
+        from unittest import mock
+        from .models import Tache
+        from .services import qualification
+        c = Compte.objects.first()
+        with mock.patch("prospection.services.qualification.timezone.localdate", return_value=date(2026, 12, 17)):  # jeudi
+            qualification.noter_appel(c, "injoignable", utilisateur=self.u)
+        self.assertEqual(Tache.objects.filter(compte=c, origine="Suite d'appel").get().echeance, date(2026, 12, 21))  # lundi

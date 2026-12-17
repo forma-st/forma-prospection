@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from django.utils import timezone
 
 from .. import regles
-from ..models import Compte, HistoriqueFormation, Message, ReportAction, Tache
+from ..models import Activite, Compte, HistoriqueFormation, Message, ReportAction, Tache
 
 
 @dataclass
@@ -55,6 +55,8 @@ def actions(utilisateur) -> list[Action]:
     for t in Tache.objects.filter(faite_le__isnull=True, echeance__lte=aujourd_hui).select_related("compte"):
         if t.assignee_id and t.assignee_id != utilisateur.pk:
             continue
+        if t.type == "appel" and t.compte_id:
+            continue  # présentés dans la feuille d'appels
         canal = {"appel": "appel", "linkedin": "linkedin", "email": "email"}.get(t.type, "email")
         url = f"/prospection/compte/{t.compte_id}/?canal={canal}" if t.compte_id else "/prospection/taches/"
         liste.append(Action(
@@ -86,5 +88,66 @@ def actions(utilisateur) -> list[Action]:
     return sorted((a for a in liste if a.cle not in masquees), key=lambda a: -a.priorite)
 
 
+@dataclass
+class Appel:
+    tache: Tache
+    compte: Compte
+    contact: str
+    fonction: str
+    tel: str
+    tel_lien: str
+    retard: int
+    tentatives: int
+    contexte: str
+    historique: str
+    motif: str = ""
+
+
+def _tel_affiche(tel: str) -> str:
+    chiffres = "".join(ch for ch in tel if ch.isdigit())
+    if len(chiffres) == 10 and chiffres.startswith("0"):
+        return " ".join(chiffres[i:i + 2] for i in range(0, 10, 2))
+    return tel.strip()
+
+
+def _tel_lien(tel: str) -> str:
+    chiffres = "".join(ch for ch in tel if ch.isdigit() or ch == "+")
+    return f"tel:{chiffres}" if len(chiffres) >= 6 else ""
+
+
+def appels(utilisateur) -> list[Appel]:
+    """Feuille d'appels du jour : tâches d'appel échues, retards d'abord puis meilleurs scores."""
+    aujourd_hui = timezone.localdate()
+    masquees = set(ReportAction.objects.filter(utilisateur=utilisateur, jour=aujourd_hui).values_list("cle", flat=True))
+    taches = (Tache.objects.filter(faite_le__isnull=True, echeance__lte=aujourd_hui, type="appel", compte__isnull=False)
+              .select_related("compte", "contact").prefetch_related("compte__contacts", "compte__signaux"))
+    sortie: list[Appel] = []
+    for t in taches:
+        if (t.assignee_id and t.assignee_id != utilisateur.pk) or f"t{t.pk}" in masquees:
+            continue
+        c = t.compte
+        actifs = c.contacts_actifs()
+        k = t.contact if t.contact and not t.contact.oppose else c.contact_principal()
+        standard = next((x for x in actifs if x.role == "standard" and x.telephone), None)
+        tel = (k.telephone if k and k.telephone else "") or (standard.telephone if standard else "")
+        nom = k.nom_complet if k and k.role != "standard" else ""
+        g = c.signal_principal()
+        contexte = regles.SIGNAUX[g.type]["libelle"] if g else ""
+        notes = list(Activite.objects.filter(compte=c, type__in=["note", "appel"]).order_by("-cree_le")[:5].values_list("type", "texte"))
+        historique = next((txt.split(" : ", 1)[-1] for ty, txt in notes if txt.startswith("Historique importé")), "")
+        dernier = next((txt for ty, txt in notes if ty == "appel"), "")
+        sortie.append(Appel(
+            tache=t, compte=c, contact=nom, fonction=(k.fonction if k and nom else ""), tel=_tel_affiche(tel), tel_lien=_tel_lien(tel),
+            retard=t.retard, tentatives=sum(1 for ty, _ in notes if ty == "appel"),
+            motif="" if t.origine in ("Qualification", "Suite d'appel") else t.titre,
+            contexte=dernier or contexte, historique=historique[:240] + ("…" if len(historique) > 240 else ""),
+        ))
+    return sorted(sortie, key=lambda a: (-min(a.retard, 1), -a.compte.score, a.compte.nom))
+
+
+def appels_notes_aujourd_hui(utilisateur) -> int:
+    return Activite.objects.filter(utilisateur=utilisateur, type="appel", cree_le__date=timezone.localdate()).count()
+
+
 def faites_aujourd_hui(utilisateur) -> int:
-    return ReportAction.objects.filter(utilisateur=utilisateur, jour=timezone.localdate(), faite=True).count()
+    return ReportAction.objects.filter(utilisateur=utilisateur, jour=timezone.localdate(), faite=True).count() + appels_notes_aujourd_hui(utilisateur)

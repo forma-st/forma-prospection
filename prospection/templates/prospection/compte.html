@@ -103,7 +103,7 @@
 </div>
 
 <div class="grid" style="gap:16px;align-content:start">
-  <div class="card"><h2>Contacts</h2><div class="list">
+  <div class="card" id="contacts"><h2>Contacts</h2><div class="list">
     {% for x in c.contacts.all %}<div class="li"><div class="grow small"><b>{{ x.nom_complet }}</b>{% if x.fonction %} · {{ x.fonction }}{% endif %} <span class="chip">{{ x.get_role_display }}</span>{% if x.oppose %} <span class="chip bad">opposé</span>{% endif %}<br>
       {% if x.email %}{{ x.email }} <span class="chip {% if x.statut_email == 'verifie' %}ok{% elif x.statut_email == 'probable' %}warn{% endif %}">{{ x.get_statut_email_display|lower }}</span>{% else %}<span class="muted">e-mail inconnu</span>{% endif %}{% if x.telephone %}<br><a href="tel:{{ x.telephone|cut:' ' }}" class="tel">{{ x.telephone }}</a>{% endif %}{% if x.linkedin_url %}<br><a href="{{ x.linkedin_url }}" target="_blank" rel="noopener">Profil LinkedIn</a>{% endif %}{% if x.informe_le %}<br><span class="muted">informé (RGPD) le {{ x.informe_le|date:"d/m/Y" }}</span>{% endif %}</div>
       <form method="post" action="{% url 'prospection:compte_action' c.pk %}">{% csrf_token %}<input type="hidden" name="action" value="contact_supprimer"><input type="hidden" name="contact_id" value="{{ x.pk }}"><button class="btn sm ghost" title="Supprimer le contact">×</button></form></div>

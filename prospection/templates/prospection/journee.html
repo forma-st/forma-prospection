@@ -1,44 +1,108 @@
 {% extends "prospection/base.html" %}{% load prospection_tags %}
 {% block titre %}Ma journée{% endblock %}
 {% block contenu %}
-<div class="top"><div class="t"><div class="sub">{% now "l j F Y" %}</div><h1>Bonjour {{ user.first_name|default:user.username }}, {{ total }} action{{ total|pluralize }} vous attend{{ total|pluralize:"ent" }}</h1></div>
+{% url 'prospection:journee' as ici %}
+<div class="top"><div class="t"><div class="sub">{% now "l j F Y" %}</div>
+  <h1>Bonjour {{ user.first_name|default:user.username }}.</h1>
+  <p class="resume">{% if total %}Aujourd'hui :
+    {% if appels %}{{ appels|length }} appel{{ appels|length|pluralize }}{% endif %}{% if appels and d_abord %}, {% endif %}{% if d_abord %}{{ d_abord|length }} urgence{{ d_abord|length|pluralize }} à traiter{% endif %}{% if ensuite and appels or ensuite and d_abord %}, {% endif %}{% if ensuite %}{{ ensuite|length|add:reste }} autre{{ ensuite|length|add:reste|pluralize }} action{{ ensuite|length|add:reste|pluralize }}{% endif %}.
+  {% else %}Rien de prévu aujourd'hui.{% endif %}</p></div>
 <div class="row"><a class="btn sec" href="{% url 'prospection:import' %}">Importer</a><a class="btn" href="{% url 'prospection:compte_nouveau' %}">Nouveau prospect</a></div></div>
+
 <div class="grid g2">
-  <div class="card"><div class="row between"><h2>Prochaines actions</h2><span class="small muted">réponses chaudes, retards, échéances clients, prospects A</span></div>
-    {% for a in actions %}
+<div class="grid" style="gap:16px;align-content:start">
+
+  {% if d_abord %}<section class="card" aria-labelledby="t-abord"><h2 id="t-abord">À traiter d'abord</h2>
+    {% for a in d_abord %}
+    <div class="nba"><span class="ico {% if a.chaud %}hot{% endif %}">{% icone a.icone %}</span>
+      <div style="min-width:0"><b>{{ a.titre }}</b>{% if a.sous_titre %} <span class="small muted">· {{ a.sous_titre }}</span>{% endif %}<div class="why">{{ a.raison }}</div></div>
+      <div class="acts"><a class="btn sm" href="{{ a.url }}">{{ a.bouton }}</a>
+        <form method="post" action="{% url 'prospection:journee_action' %}">{% csrf_token %}<input type="hidden" name="cle" value="{{ a.cle }}"><button class="btn sm ghost" name="quoi" value="demain" title="Reporter à demain">Demain</button></form></div></div>
+    {% endfor %}</section>{% endif %}
+
+  <section class="card feuille" aria-labelledby="t-appels">
+    <div class="row between"><h2 id="t-appels">Appels du jour</h2>
+      {% if appels or appels_notes %}<span class="small muted">{{ appels_notes }} noté{{ appels_notes|pluralize }} aujourd'hui{% if appels_reportes %}, {{ appels_reportes }} reporté{{ appels_reportes|pluralize }} des jours précédents{% endif %}</span>{% endif %}</div>
+    {% for x in appels %}
+    <article class="appel{% if forloop.first %} en-cours{% endif %}" aria-label="{{ x.compte.nom }}">
+      <div class="ligne">
+        <span class="tier {{ x.compte.palier }}" title="Palier {{ x.compte.palier }}, score {{ x.compte.score }}">{{ x.compte.palier }}</span>
+        <div class="qui"><a class="nom" href="{% url 'prospection:compte' x.compte.pk %}">{{ x.compte.nom }}</a>{% if x.compte.ville %}<span class="muted"> · {{ x.compte.ville }}</span>{% endif %}
+          {% if x.motif %}<div class="motif">{{ x.motif }}</div>{% endif %}
+          <div class="small muted">{% if x.contact %}{{ x.contact }}{% if x.fonction %}, {{ x.fonction|lower }}{% endif %}{% else %}Standard{% endif %}{% if x.tentatives %} · {{ x.tentatives|add:1 }}<sup>e</sup> tentative{% endif %}{% if x.retard > 2 %} · <span class="retard">prévu il y a {{ x.retard }} j</span>{% endif %}</div></div>
+        {% if x.tel_lien %}<a class="numero" href="{{ x.tel_lien }}">{% icone 'appel' %}{{ x.tel }}</a>
+        {% else %}<a class="numero vide" href="{% url 'prospection:compte' x.compte.pk %}#contacts">Pas de numéro</a>{% endif %}
+        <button type="button" class="btn sm ghost" aria-expanded="{% if forloop.first %}true{% else %}false{% endif %}" aria-controls="noter-{{ x.tache.pk }}" data-bascule>Noter l'appel</button>
+      </div>
+      <div class="noter" id="noter-{{ x.tache.pk }}"{% if not forloop.first %} hidden{% endif %}>
+        {% if x.historique %}<p class="histo"><span class="muted">Échanges passés :</span> {{ x.historique }}</p>{% elif x.contexte %}<p class="histo"><span class="muted">Dernier élément :</span> {{ x.contexte }}</p>{% endif %}
+        <form method="post" action="{% url 'prospection:compte_action' x.compte.pk %}">{% csrf_token %}
+          <input type="hidden" name="action" value="appel_resultat"><input type="hidden" name="retour" value="{{ ici }}">
+          <label class="sr" for="note-{{ x.tache.pk }}">Note sur l'appel</label>
+          <input type="text" id="note-{{ x.tache.pk }}" name="texte" class="note" placeholder="Ce qui a été dit, nom de l'interlocuteur… (facultatif)">
+          <div class="resultats" role="group" aria-label="Résultat de l'appel">
+            {% for cle, libelle in boutons_resultat %}<button class="btn sm {% if cle == 'rdv' %}ok{% else %}ghost{% endif %}" name="resultat" value="{{ cle }}">{{ libelle }}</button>{% endfor %}
+          </div>
+        </form>
+        <div class="row small pied"><a href="{% url 'prospection:compte' x.compte.pk %}?canal=appel">Fiche et script d'appel</a>
+          <form method="post" action="{% url 'prospection:journee_action' %}">{% csrf_token %}<input type="hidden" name="cle" value="t{{ x.tache.pk }}"><button class="lien" name="quoi" value="demain">Reporter à demain</button></form></div>
+      </div>
+    </article>
+    {% empty %}
+    <div class="vide-appels">{% if appels_notes %}<p><b>Tous les appels du jour sont notés.</b> Les rappels apparaîtront ici le jour venu.</p>
+      {% elif sans_appel %}<p><b>Aucun appel prévu.</b> {{ sans_appel }} fiche{{ sans_appel|pluralize }} attend{{ sans_appel|pluralize:"ent" }} un premier appel.</p>
+        <form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="a_qualifier" value="1"><input type="hidden" name="retour" value="{{ ici }}">
+          <label class="row small"><input type="number" name="par_jour" value="10" min="1" max="50" style="width:64px" aria-label="Appels par jour"> par jour</label><button class="btn sm">Planifier les appels</button></form>
+      {% else %}<p class="muted">Aucun appel prévu. Importez un fichier ou lancez une recherche automatique pour alimenter la liste.</p>{% endif %}</div>
+    {% endfor %}
+  </section>
+
+  {% if ensuite %}<section class="card" aria-labelledby="t-ensuite"><h2 id="t-ensuite">Ensuite</h2>
+    {% for a in ensuite %}
     <div class="nba"><span class="ico {% if a.chaud %}hot{% endif %}">{% icone a.icone %}</span>
       <div style="min-width:0"><b>{{ a.titre }}</b>{% if a.sous_titre %} <span class="small muted">· {{ a.sous_titre }}</span>{% endif %}<div class="why">{{ a.raison }}</div></div>
       <div class="acts">
-        {% if a.historique_id %}<form method="post" action="{% url 'prospection:historique_relancer' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ a.historique_id }}"><input type="hidden" name="cle" value="{{ a.cle }}"><input type="hidden" name="retour" value="{% url 'prospection:journee' %}"><button class="btn sm">{{ a.bouton }}</button></form>
-        {% else %}<a class="btn sm" href="{{ a.url }}">{{ a.bouton }}</a>{% endif %}
+        {% if a.historique_id %}<form method="post" action="{% url 'prospection:historique_relancer' %}">{% csrf_token %}<input type="hidden" name="id" value="{{ a.historique_id }}"><input type="hidden" name="cle" value="{{ a.cle }}"><input type="hidden" name="retour" value="{{ ici }}"><button class="btn sm sec">{{ a.bouton }}</button></form>
+        {% else %}<a class="btn sm sec" href="{{ a.url }}">{{ a.bouton }}</a>{% endif %}
         {% if a.tache_id %}<form method="post" action="{% url 'prospection:journee_action' %}">{% csrf_token %}<input type="hidden" name="cle" value="{{ a.cle }}"><button class="btn sm ghost" name="quoi" value="fait">Fait</button></form>{% endif %}
         <form method="post" action="{% url 'prospection:journee_action' %}">{% csrf_token %}<input type="hidden" name="cle" value="{{ a.cle }}"><button class="btn sm ghost" name="quoi" value="demain" title="Reporter à demain">Demain</button></form>
       </div></div>
-    {% empty %}<p class="muted">Rien d'urgent aujourd'hui.{% if sans_appel %} Planifiez les appels de qualification ci-contre pour remplir vos prochaines journées.{% else %} Importez un fichier ou lancez une recherche automatique pour alimenter la liste.{% endif %}</p>{% endfor %}
-    {% if reste %}<p class="small muted">{{ reste }} autres actions dans <a href="{% url 'prospection:taches' %}">Tâches</a>.</p>{% endif %}
-  </div>
-  <div class="grid" style="gap:16px;align-content:start">
-    {% if sans_appel %}<div class="card nudge"><h2>{{ sans_appel }} fiche{{ sans_appel|pluralize }} à qualifier sans appel prévu</h2>
-      <p class="small" style="margin:6px 0 10px">Elles n'apparaîtront pas ici tant qu'aucun appel n'est planifié. L'outil peut les répartir sur les jours ouvrés, meilleurs scores d'abord.</p>
-      <form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="a_qualifier" value="1"><input type="hidden" name="retour" value="{% url 'prospection:journee' %}">
-        <label class="row small"><input type="number" name="par_jour" value="10" min="1" max="50" style="width:64px" aria-label="Appels par jour"> par jour</label><button class="btn sm">Planifier les appels</button>
-        <a class="small" href="{% url 'prospection:prospects' %}?vue=aqualifier">Voir la liste</a></form></div>{% endif %}
-    <div class="card"><div class="row between"><h2>Objectif du jour</h2><b>{{ faites }} / {{ objectif }}</b></div><div class="prog" style="margin-top:8px"><i style="width:{{ pct }}%"></i></div>
-      <p class="small muted" style="margin:8px 0 0">{{ nb_actifs }} prospects actifs, dont {{ nb_a }} en palier A.</p></div>
-    <div class="card"><h2>Cette nuit, la recherche automatique a…</h2>
-      {% if bilan.examines %}<p style="margin:0">trouvé <b>{{ bilan.crees }}</b> nouveau{{ bilan.crees|pluralize:"x" }} prospect{{ bilan.crees|pluralize }} et ajouté <b>{{ bilan.signaux }}</b> signal{{ bilan.signaux|pluralize:"aux" }}, sur {{ bilan.examines }} entreprises examinées.</p>
-      {% if bilan.crees %}<a class="btn sm sec" href="{% url 'prospection:prospects' %}?vue=auto" style="margin-top:8px">Voir les prospects trouvés</a>{% endif %}
-      {% else %}<p class="small muted" style="margin:0">Rien depuis 24 h. Les recherches tournent chaque matin à 7 h 40 ; vous pouvez aussi en lancer une depuis <a href="{% url 'prospection:recherches' %}">Recherche automatique</a>.</p>{% endif %}
-      {% if bilan.erreurs %}<p class="small" style="color:var(--warn);margin:6px 0 0">{{ bilan.erreurs|length }} source{{ bilan.erreurs|length|pluralize }} en erreur : voir le journal.</p>{% endif %}</div>
-    {% if couts %}<div class="card"><div class="row between"><h2>Coûts IA du mois</h2><b>{{ couts.eur|euros }} / {{ couts.budget|euros:0 }}</b></div>
-      <div class="prog {% if couts.etat == 'depasse' %}bad{% elif couts.etat == 'proche' %}warn{% endif %}" style="margin-top:8px"><i style="width:{% if couts.pct > 100 %}100{% else %}{{ couts.pct }}{% endif %}%"></i></div>
-      {% if couts.etat == 'depasse' %}<p class="small" style="color:var(--bad);margin:8px 0 0">Budget atteint{% if couts.bloque %} : l'IA est suspendue jusqu'au mois prochain{% endif %}. <a href="{% url 'prospection:couts_ia' %}">Voir le détail</a></p>
-      {% elif couts.etat == 'proche' %}<p class="small" style="color:var(--warn);margin:8px 0 0">Plus de 80 % du budget consommé (projection {{ couts.projection|euros }}). <a href="{% url 'prospection:couts_ia' %}">Voir le détail</a></p>
-      {% else %}<p class="small muted" style="margin:8px 0 0">{{ couts.nb }} appel{{ couts.nb|pluralize }} ce mois-ci, projection {{ couts.projection|euros }}. <a href="{% url 'prospection:couts_ia' %}">Simuler</a></p>{% endif %}</div>{% endif %}
-    <div class="card"><h2>Ce mois-ci : {{ saison.0|lower }}</h2><p class="small" style="margin:0">{{ saison.1 }}</p></div>
-    <div class="card"><h2>Signaux récents</h2><div class="list">
-      {% for s in signaux %}<div class="li"><span class="dot info"></span><div class="grow small"><a href="{% url 'prospection:compte' s.compte_id %}"><b>{{ s.compte.nom }}</b></a> · {{ s.type|signal_libelle }}<br><span class="muted">{{ s.texte }} · {{ s.source }} · {{ s.date_signal|date:"d/m/Y" }}</span></div><span class="tier {{ s.compte.palier }}">{{ s.compte.palier }}</span></div>
-      {% empty %}<p class="small muted">Aucun signal pour l'instant. Ajoutez-en depuis une fiche, ou importez un fichier.</p>{% endfor %}</div></div>
-  </div>
+    {% endfor %}
+    {% if reste %}<p class="small muted">{{ reste }} autre{{ reste|pluralize }} dans <a href="{% url 'prospection:taches' %}">Tâches</a>.</p>{% endif %}</section>{% endif %}
+</div>
+
+<aside class="grid" style="gap:16px;align-content:start">
+  <div class="card"><div class="row between"><h2>Objectif du jour</h2><b>{{ faites }} / {{ objectif }}</b></div><div class="prog" style="margin-top:8px"><i style="width:{{ pct }}%"></i></div>
+    <p class="small muted" style="margin:8px 0 0">Appels notés et actions faites comptent. {{ nb_actifs }} prospects actifs, dont {{ nb_a }} en palier A.</p></div>
+  {% if sans_appel and appels %}<div class="card nudge"><h2>{{ sans_appel }} fiche{{ sans_appel|pluralize }} sans appel prévu</h2>
+    <p class="small" style="margin:6px 0 10px">Elles n'apparaîtront pas dans vos appels tant qu'aucun n'est planifié.</p>
+    <form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="a_qualifier" value="1"><input type="hidden" name="retour" value="{{ ici }}">
+      <label class="row small"><input type="number" name="par_jour" value="10" min="1" max="50" style="width:64px" aria-label="Appels par jour"> par jour</label><button class="btn sm">Planifier les appels</button>
+      <a class="small" href="{% url 'prospection:prospects' %}?vue=aqualifier">Voir la liste</a></form></div>{% endif %}
+  <div class="card"><h2>Signaux récents</h2><div class="list">
+    {% for s in signaux %}<div class="li"><span class="dot info"></span><div class="grow small"><a href="{% url 'prospection:compte' s.compte_id %}"><b>{{ s.compte.nom }}</b></a> · {{ s.type|signal_libelle }}<br><span class="muted">{{ s.texte }} ({{ s.source }}, {{ s.date_signal|date:"d/m/Y" }})</span></div><span class="tier {{ s.compte.palier }}">{{ s.compte.palier }}</span></div>
+    {% empty %}<p class="small muted">Aucun signal pour l'instant. Ajoutez-en depuis une fiche, ou importez un fichier.</p>{% endfor %}</div></div>
+  <div class="card"><h2>Recherche automatique</h2>
+    {% if bilan.examines %}<p class="small" style="margin:0">Cette nuit : <b>{{ bilan.crees }}</b> nouveau{{ bilan.crees|pluralize:"x" }} prospect{{ bilan.crees|pluralize }} et <b>{{ bilan.signaux }}</b> signal{{ bilan.signaux|pluralize:"aux" }}, sur {{ bilan.examines }} entreprises examinées.</p>
+    {% if bilan.crees %}<a class="btn sm sec" href="{% url 'prospection:prospects' %}?vue=auto" style="margin-top:8px">Voir les prospects trouvés</a>{% endif %}
+    {% else %}<p class="small muted" style="margin:0">Rien de nouveau depuis 24 h. Prochaine recherche demain à 7 h 40, ou <a href="{% url 'prospection:recherches' %}">lancez-en une</a>.</p>{% endif %}
+    {% if bilan.erreurs %}<p class="small" style="color:var(--warn);margin:6px 0 0">{{ bilan.erreurs|length }} source{{ bilan.erreurs|length|pluralize }} en erreur : voir le journal.</p>{% endif %}</div>
+  {% if couts %}<div class="card"><div class="row between"><h2>Coûts IA du mois</h2><b>{{ couts.eur|euros }} / {{ couts.budget|euros:0 }}</b></div>
+    <div class="prog {% if couts.etat == 'depasse' %}bad{% elif couts.etat == 'proche' %}warn{% endif %}" style="margin-top:8px"><i style="width:{% if couts.pct > 100 %}100{% else %}{{ couts.pct }}{% endif %}%"></i></div>
+    {% if couts.etat == 'depasse' %}<p class="small" style="color:var(--bad);margin:8px 0 0">Budget atteint{% if couts.bloque %} : l'IA est suspendue jusqu'au mois prochain{% endif %}. <a href="{% url 'prospection:couts_ia' %}">Voir le détail</a></p>
+    {% elif couts.etat == 'proche' %}<p class="small" style="color:var(--warn);margin:8px 0 0">Plus de 80 % du budget consommé (projection {{ couts.projection|euros }}). <a href="{% url 'prospection:couts_ia' %}">Voir le détail</a></p>
+    {% else %}<p class="small muted" style="margin:8px 0 0">{{ couts.nb }} appel{{ couts.nb|pluralize }} à l'IA ce mois-ci, projection {{ couts.projection|euros }}. <a href="{% url 'prospection:couts_ia' %}">Simuler</a></p>{% endif %}</div>{% endif %}
+  <div class="card"><h2>En {% now "F" %} : {{ saison.0|lower }}</h2><p class="small" style="margin:0">{{ saison.1 }}</p></div>
+</aside>
 </div>
 {% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll('[data-bascule]').forEach(function(b){
+  b.addEventListener('click', function(){
+    var p = document.getElementById(b.getAttribute('aria-controls')), ouvrir = p.hidden;
+    p.hidden = !ouvrir; b.setAttribute('aria-expanded', ouvrir ? 'true' : 'false');
+    b.closest('.appel').classList.toggle('ouvert', ouvrir);
+    if (ouvrir) { var n = p.querySelector('.note'); if (n) n.focus(); }
+  });
+});
+</script>{% endblock %}

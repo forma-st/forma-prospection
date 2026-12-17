@@ -4,7 +4,7 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
 
 ## Ce que fait l'outil
 
-- **Ma journée** : les prochaines actions classées (tâches en retard, relances de recyclage, prospects A à contacter), avec *Fait* et *Demain*, et un objectif du jour.
+- **Ma journée** : d'abord les urgences (réponses, e-mails à valider), puis la **feuille d'appels** du jour (numéro cliquable, échanges passés, résultat noté en un clic sans quitter la page, rappel calé sur un jour ouvré), puis les autres actions (relances de recyclage, prospects A). *Fait* / *Demain* et objectif du jour, appels notés compris.
 - **Prospects et fiche** :
   - score sur 100 (adéquation, intention, accessibilité) et palier A / B / C, avec l'explication en une phrase ;
   - besoin estimé : SST à former, manutention, exercices d'évacuation, potentiel ;
