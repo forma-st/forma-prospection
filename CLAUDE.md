@@ -2,7 +2,7 @@
 
 - Outil **interne et propriétaire** d'aide à la prospection, **indépendant de FORM'AO**. Ne jamais importer de code de FORM'AO : le seul lien est l'API décrite dans `docs/API_FORMAO.md`, facultative, en lecture seule (`prospection/services/formao.py`).
 - Hors périmètre : émission de devis et de factures, comptabilité (outil existant relié à Penny Line) ; planning et charge des formateurs (Planif ST) ; veille des AO (FORM'AO).
-- Module `suivi/` (suivi commercial, cahier des charges §3.20) : séparé de `prospection/`, il en réutilise les modèles (Compte, Activite, Tache) sans les modifier ; les devis y sont seulement référencés. Tous les utilisateurs ont les mêmes droits.
+- Module `suivi/` (suivi commercial, cahier des charges §3.20) : séparé de `prospection/`, il en réutilise les modèles (Compte, Activite, Tache) sans les modifier ; les devis y sont seulement référencés. Échanges avec l'outil interne de devis et factures : uniquement par le contrat `docs/ECHANGES_OUTIL_INTERNE.md` (Forma Prospect appelle, l'outil interne répond). Tous les utilisateurs ont les mêmes droits.
 - Cahier des charges : `docs/CAHIER_DES_CHARGES.md` (fait foi). Maquette de référence des écrans : `docs/maquette.html`.
 
 ## Règles non négociables
