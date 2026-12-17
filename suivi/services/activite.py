@@ -50,9 +50,10 @@ def compteurs(debut: date) -> list[dict]:
             "appels": acts.filter(type="appel").count(),
             "rdv": acts.filter(Q(type="statut", texte__endswith="RDV fixé") | Q(type="appel", texte__startswith="Appel : rendez-vous fixé")).values("compte").distinct().count(),
             "devis": Affaire.objects.filter(responsable=u, devis_date__gte=debut).count(),
+            "apportees": Affaire.objects.filter(apporteur=u, cree_le__gte=depuis).count(),
             "signe": signe,
         })
-    return [x for x in lignes if x["appels"] or x["rdv"] or x["devis"] or x["signe"]] or lignes[:2]
+    return [x for x in lignes if x["appels"] or x["rdv"] or x["devis"] or x["signe"] or x["apportees"]] or lignes[:2]
 
 
 def a_surveiller(aujourd_hui: date | None = None) -> list[tuple[str, Affaire, str]]:

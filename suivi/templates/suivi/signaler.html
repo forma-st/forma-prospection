@@ -1,0 +1,17 @@
+{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% block titre %}Signaler une opportunité{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><h1>Signaler une opportunité</h1>
+  <p class="resume">Un client parle d'un besoin, un site ouvre, un établissement vous sollicite : notez-le ici. Matthieu ou Steven le reprend.</p></div></div>
+<form method="post" class="card signaler">{% csrf_token %}
+  <label class="f">Établissement<input type="text" name="etablissement" list="noms" required maxlength="255" autocomplete="off" value="{{ post.etablissement }}" placeholder="EHPAD Les Tilleuls, mairie de…"></label>
+  <datalist id="noms">{% for n in noms %}<option value="{{ n }}">{% endfor %}</datalist>
+  <label class="f">Ville <span class="muted">(si l'établissement est nouveau)</span><input type="text" name="ville" maxlength="120" value="{{ post.ville }}"></label>
+  <label class="f">Ce qui est demandé<textarea name="demande" rows="3" required placeholder="Recyclage SST pour 8 personnes en mars, exercice d'évacuation de nuit…">{{ post.demande }}</textarea></label>
+  <label class="f">Qui contacter <span class="muted">(facultatif)</span><input type="text" name="contact" maxlength="200" value="{{ post.contact }}" placeholder="Mme Martin, directrice, 03 25 00 00 00"></label>
+  <button class="btn">Transmettre</button>
+</form>
+{% if mes %}<section class="card" aria-labelledby="t-mes"><h2 id="t-mes">Vos derniers signalements</h2>
+  {% for a in mes %}<div class="aff-ligne"><span><b>{{ a.compte.nom }}</b><br><span class="small muted">{{ a.intitule|truncatechars:80 }}</span></span><span class="small muted">{{ a.get_etape_display }}{% if a.responsable %}, suivie par {{ a.responsable.first_name|default:a.responsable.username }}{% else %}, à attribuer{% endif %}</span></div>{% endfor %}
+</section>{% endif %}
+{% endblock %}

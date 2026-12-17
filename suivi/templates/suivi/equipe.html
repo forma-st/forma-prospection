@@ -5,8 +5,8 @@
   <nav class="seg-f" aria-label="Période"><a href="?" {% if not mois %}aria-current="true"{% endif %}>Semaine</a><a href="?periode=mois" {% if mois %}aria-current="true"{% endif %}>Mois</a></nav></div>
 
 <div class="tw compteurs"><table>
-  <thead><tr><th>Personne</th><th class="n">Appels notés</th><th class="n">RDV fixés</th><th class="n">Devis envoyés</th><th class="n">Signé</th></tr></thead>
-  <tbody>{% for x in compteurs %}<tr><td>{% initiales x.utilisateur %} {{ x.utilisateur.get_full_name|default:x.utilisateur.username }}</td><td class="n">{{ x.appels }}</td><td class="n">{{ x.rdv }}</td><td class="n">{{ x.devis }}</td><td class="n">{{ x.signe|euros:0 }}</td></tr>{% endfor %}</tbody>
+  <thead><tr><th>Personne</th><th class="n">Appels notés</th><th class="n">RDV fixés</th><th class="n">Devis envoyés</th><th class="n">Opportunités apportées</th><th class="n">Signé</th></tr></thead>
+  <tbody>{% for x in compteurs %}<tr><td>{% initiales x.utilisateur %} {{ x.utilisateur.get_full_name|default:x.utilisateur.username }}</td><td class="n">{{ x.appels }}</td><td class="n">{{ x.rdv }}</td><td class="n">{{ x.devis }}</td><td class="n">{{ x.apportees }}</td><td class="n">{{ x.signe|euros:0 }}</td></tr>{% endfor %}</tbody>
 </table></div>
 
 <div class="grid g2">

@@ -30,7 +30,7 @@ def pipeline(request):
     if qui == "moi":
         personne = request.user
     return render(request, "suivi/pipeline.html", _ctx(
-        request, p=affaires.pipeline(personne), qui=qui, personne=personne,
+        request, p=affaires.pipeline(personne, a_attribuer=qui == "aucun"), qui=qui, personne=personne,
         personnes=get_user_model().objects.filter(is_active=True).order_by("first_name", "username"),
     ))
 
@@ -57,8 +57,25 @@ def nouvelle(request):
 
 
 @login_required
+def signaler(request):
+    """Formulaire court, pensé pour le téléphone : tout le monde peut repérer une opportunité."""
+    if request.method == "POST":
+        nom, demande = request.POST.get("etablissement", "").strip(), request.POST.get("demande", "").strip()
+        if not nom or not demande:
+            messages.error(request, "Indiquez l'établissement et ce qui est demandé.")
+        else:
+            a = affaires.signaler(nom, demande, request.user, request.POST.get("ville", ""), request.POST.get("contact", ""))
+            messages.success(request, f"Merci, c'est transmis : « {a.compte.nom} » est dans les affaires à attribuer.")
+            return redirect("suivi:signaler")
+    return render(request, "suivi/signaler.html", _ctx(
+        request, post=request.POST, noms=Compte.objects.exclude(statut="Opposé").order_by("nom").values_list("nom", flat=True)[:2000],
+        mes=Affaire.objects.filter(apporteur=request.user).select_related("compte").order_by("-cree_le")[:8],
+    ))
+
+
+@login_required
 def affaire(request, pk):
-    a = get_object_or_404(Affaire.objects.select_related("compte", "responsable", "prochaine_tache"), pk=pk)
+    a = get_object_or_404(Affaire.objects.select_related("compte", "responsable", "apporteur", "prochaine_tache"), pk=pk)
     etapes = [(k, lib, p) for k, lib, p, _ in regles.ETAPES if k in regles.EN_COURS]
     rang = regles.EN_COURS.index(a.etape) if a.en_cours else len(etapes)
     contact = a.compte.contact_principal()
@@ -96,7 +113,10 @@ def affaire_action(request, pk):
             p = request.POST.get("probabilite", "").strip()
             a.probabilite = max(0, min(100, int(p))) if p.isdigit() else None
             r = request.POST.get("responsable", "")
-            a.responsable = get_user_model().objects.filter(pk=r).first() if r.isdigit() else a.responsable
+            if r == "aucun":
+                a.responsable = None
+            elif r.isdigit():
+                a.responsable = get_user_model().objects.filter(pk=r).first() or a.responsable
             a.save()
             messages.success(request, "Affaire mise à jour.")
         elif quoi == "note" and request.POST.get("texte", "").strip():

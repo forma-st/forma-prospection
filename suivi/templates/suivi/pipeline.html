@@ -3,8 +3,9 @@
 {% block contenu %}
 <div class="top"><div class="t"><div class="sub">Affaires en cours{% if personne %} de {{ personne.first_name|default:personne.username }}{% endif %}</div><h1>Pipeline</h1></div>
   <div class="row">
-    <nav class="seg-f" aria-label="Responsable"><a href="?" {% if not qui %}aria-current="true"{% endif %}>Tous</a>{% for u in personnes %}<a href="?qui={{ u.pk }}" {% if personne == u %}aria-current="true"{% endif %}>{{ u.first_name|default:u.username }}</a>{% endfor %}</nav>
-    <a class="btn" href="{% url 'suivi:nouvelle' %}">Nouvelle affaire</a></div></div>
+    <label class="f">Suivies par<select onchange="location.search=this.value?'qui='+this.value:''"><option value="">Tout le monde</option><option value="aucun" {% if qui == 'aucun' %}selected{% endif %}>À attribuer{% if p.a_attribuer %} ({{ p.a_attribuer }}){% endif %}</option>{% for u in personnes %}<option value="{{ u.pk }}" {% if personne == u %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select></label>
+    <a class="btn sec" href="{% url 'suivi:signaler' %}">Signaler une opportunité</a><a class="btn" href="{% url 'suivi:nouvelle' %}">Nouvelle affaire</a></div></div>
+{% if p.a_attribuer and qui != 'aucun' %}<div class="card nudge row between"><span><b>{{ p.a_attribuer }} opportunité{{ p.a_attribuer|pluralize }} à attribuer</b>, signalée{{ p.a_attribuer|pluralize }} par l'équipe.</span><a class="btn sm" href="?qui=aucun">Les voir</a></div>{% endif %}
 
 {% if p.nb %}
 <p class="resume-p"><span><b>{{ p.total|euros:0 }}</b> en cours</span><span><b>{{ p.pondere|euros:0 }}</b> pondéré</span>
@@ -17,6 +18,7 @@
     <a class="aff" href="{% url 'suivi:affaire' a.pk %}" draggable="true" data-id="{{ a.pk }}">
       <span class="n">{{ a.compte.nom }}</span><span class="small muted">{{ a.intitule }}</span>
       <span class="l"><span class="m">{{ a.montant|euros:0 }}</span><span class="small muted">{% if a.signature_prevue %}signature {{ a.signature_prevue|date:"d/m" }}{% endif %} {% initiales a.responsable %}</span></span>
+      {% if a.apporteur and a.apporteur != a.responsable %}<span class="small muted">apportée par {{ a.apporteur.first_name|default:a.apporteur.username }}</span>{% endif %}
       <span class="act {{ a.etat.code }}">{{ a.etat.texte }}</span>
     </a>
     {% empty %}<p class="small muted vide">Aucune affaire.</p>{% endfor %}

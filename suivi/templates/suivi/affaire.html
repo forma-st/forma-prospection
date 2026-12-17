@@ -47,7 +47,8 @@
       <dt>Probabilité</dt><dd>{{ a.proba }} %{% if a.en_cours and a.probabilite is None %} <span class="muted">(par défaut)</span>{% endif %}</dd>
       <dt>Pondéré</dt><dd>{{ a.pondere|euros:0 }}</dd>
       <dt>Signature prévue</dt><dd>{% if a.signature_prevue %}{{ a.signature_prevue|date:"d/m/Y" }}{% if a.en_cours and a.signature_prevue < aujourd_hui %} <span class="retard">dépassée</span>{% endif %}{% else %}<span class="muted">à fixer</span>{% endif %}</dd>
-      <dt>Responsable</dt><dd>{{ a.responsable.get_full_name|default:a.responsable.username|default:"—" }}</dd>
+      <dt>Suivie par</dt><dd>{% if a.responsable %}{{ a.responsable.get_full_name|default:a.responsable.username }}{% else %}<span class="retard">à attribuer</span>{% endif %}</dd>
+      <dt>Apportée par</dt><dd>{{ a.apporteur.get_full_name|default:a.apporteur.username|default:"—" }}</dd>
       {% if a.en_cours %}<dt>Dans l'étape</dt><dd>depuis {{ a.jours_dans_etape }} j</dd>{% endif %}</dl>
     <details class="modifier"><summary>Modifier</summary>
       <form method="post" action="{{ act }}">{% csrf_token %}<input type="hidden" name="quoi" value="modifier">
@@ -55,7 +56,7 @@
         <label class="f">Montant HT (€)<input type="text" inputmode="decimal" name="montant" value="{{ a.montant|floatformat:0 }}"></label>
         <label class="f">Probabilité (%, vide = par défaut)<input type="number" min="0" max="100" name="probabilite" value="{{ a.probabilite|default_if_none:'' }}"></label>
         <label class="f">Signature prévue<input type="date" name="signature" value="{{ a.signature_prevue|date:'Y-m-d' }}"></label>
-        <label class="f">Responsable<select name="responsable">{% for u in personnes %}<option value="{{ u.pk }}" {% if u == a.responsable %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select></label>
+        <label class="f">Suivie par<select name="responsable"><option value="aucun" {% if not a.responsable %}selected{% endif %}>À attribuer</option>{% for u in personnes %}<option value="{{ u.pk }}" {% if u == a.responsable %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select></label>
         <button class="btn sm">Enregistrer</button></form></details></section>
 
   <section class="card" aria-labelledby="devis"><h2 id="devis">Devis</h2>

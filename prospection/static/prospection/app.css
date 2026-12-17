@@ -247,3 +247,5 @@ details.perdre .pop p{margin:0} details.perdre select{width:100%}
   details.perdre .pop{right:auto;left:0}
   .etapes-aff{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px} .etapes-aff button{flex:none}
 }
+.signaler{display:grid;gap:12px;max-width:640px} .signaler input,.signaler textarea{width:100%;font-size:16px}
+.signaler .btn{justify-self:start;padding:9px 18px}

@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+import re
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.utils import timezone
 
 from prospection.models import Activite, Compte, Tache
+from prospection.services.qualification import jours_ouvres
+from prospection.services.scoring import recalculer
+from prospection.services.texte import normaliser
 
 from .. import regles
 from ..models import Affaire
@@ -44,7 +48,7 @@ def _tracer(a: Affaire, texte: str, utilisateur=None, type_="statut") -> None:
 def creer(compte: Compte, intitule: str, utilisateur=None, montant_ht=0, signature=None,
           action_titre: str = "", action_le: date | None = None, action_type: str = "appel") -> Affaire:
     a = Affaire.objects.create(compte=compte, intitule=intitule.strip()[:200] or "Formation", montant=montant(montant_ht),
-                               signature_prevue=signature, responsable=utilisateur)
+                               signature_prevue=signature, responsable=utilisateur, apporteur=utilisateur)
     _tracer(a, f"créée ({regles.LIBELLES[a.etape]}).", utilisateur)
     if action_titre.strip():
         planifier(a, action_titre, action_le or timezone.localdate(), utilisateur, action_type)
@@ -107,6 +111,38 @@ def renseigner_devis(a: Affaire, numero: str, le: date | None, montant_ht, utili
     return "Devis enregistré."
 
 
+def nom(u) -> str:
+    return (u.get_full_name() or u.first_name or u.username) if u else "?"
+
+
+def trouver_compte(nom_etablissement: str) -> Compte | None:
+    """Établissement déjà connu, au nom exact ou au nom normalisé (sans forme juridique ni accents)."""
+    n = nom_etablissement.strip()
+    if not n:
+        return None
+    cle = re.sub(r"[^a-z0-9]+", " ", re.sub(r"\b(sas|sarl|sa|sasu|eurl|sci|snc|et cie|cie)\b", " ", normaliser(n))).strip()
+    return Compte.objects.filter(nom__iexact=n).first() or Compte.objects.filter(nom_normalise=cle).first()
+
+
+def signaler(nom_etablissement: str, demande: str, utilisateur, ville: str = "", qui_contacter: str = "") -> Affaire:
+    """Opportunité repérée par n'importe qui (administratif, formateur sur le terrain…) : affaire « Qualifiée » à attribuer,
+    avec une action de qualification visible par toute l'équipe dans Ma journée."""
+    c = trouver_compte(nom_etablissement)
+    if not c:
+        c = Compte.objects.create(nom=nom_etablissement.strip()[:255], ville=ville.strip()[:120], statut="À contacter",
+                                  source=f"Signalé par {nom(utilisateur)}")
+        Activite.objects.create(compte=c, type="systeme", texte=f"Fiche créée par un signalement de {nom(utilisateur)}.", utilisateur=utilisateur)
+        recalculer(c)
+    a = Affaire.objects.create(compte=c, intitule=demande.strip()[:200] or "Besoin à préciser", apporteur=utilisateur)
+    Activite.objects.create(compte=c, type="note", utilisateur=utilisateur,
+                            texte=f"Opportunité signalée par {nom(utilisateur)} : {demande.strip()}" + (f"\nÀ contacter : {qui_contacter.strip()}" if qui_contacter.strip() else ""))
+    t = Tache.objects.create(compte=c, type="appel", titre=f"Qualifier l'opportunité signalée par {nom(utilisateur)}",
+                             echeance=jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], origine="Signalement")
+    a.prochaine_tache = t
+    a.save(update_fields=["prochaine_tache"])
+    return a
+
+
 @dataclass
 class EtatAction:
     code: str  # aucune, retard, aujourdhui, ok
@@ -139,9 +175,11 @@ class Colonne:
         return sum(float(a.montant) for a in self.affaires)
 
 
-def pipeline(responsable=None) -> dict:
-    qs = Affaire.objects.select_related("compte", "responsable", "prochaine_tache")
-    if responsable is not None:
+def pipeline(responsable=None, a_attribuer: bool = False) -> dict:
+    qs = Affaire.objects.select_related("compte", "responsable", "apporteur", "prochaine_tache")
+    if a_attribuer:
+        qs = qs.filter(responsable__isnull=True)
+    elif responsable is not None:
         qs = qs.filter(responsable=responsable)
     en_cours = [a for a in qs.filter(etape__in=regles.EN_COURS)]
     for a in en_cours:
@@ -159,4 +197,5 @@ def pipeline(responsable=None) -> dict:
         "nb": len(en_cours),
         "gagnees": gagnees, "gagnees_total": sum(float(a.montant) for a in gagnees),
         "perdues": perdues,
+        "a_attribuer": Affaire.objects.filter(etape__in=regles.EN_COURS, responsable__isnull=True).count(),
     }

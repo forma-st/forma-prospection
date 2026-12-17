@@ -131,3 +131,35 @@ class Ecrans(Base):
 
     def test_vide(self):
         self.assertContains(self.client.get("/suivi/"), "Aucune affaire en cours")
+
+
+class Signalements(Base):
+    def test_signaler_un_nouvel_etablissement(self):
+        self.client.force_login(self.s)
+        r = self.client.post("/suivi/signaler/", {"etablissement": "Foyer Les Aulnes", "ville": "Sens", "demande": "Recyclage SST, 8 personnes en mars", "contact": "Mme Martin"})
+        self.assertRedirects(r, "/suivi/signaler/")
+        a = Affaire.objects.get()
+        self.assertEqual((a.compte.nom, a.apporteur, a.responsable, a.etape), ("Foyer Les Aulnes", self.s, None, "qual"))
+        self.assertEqual(a.compte.source, "Signalé par Steven")
+        self.assertEqual(a.prochaine_tache.assignee, None)  # visible par toute l'équipe
+        self.assertTrue(Activite.objects.filter(compte=a.compte, texte__contains="À contacter : Mme Martin").exists())
+        self.client.force_login(self.m)
+        self.assertEqual(affaires.pipeline(a_attribuer=True)["nb"], 1)
+        self.assertContains(self.client.get("/suivi/"), "1 opportunité à attribuer")
+
+    def test_signaler_un_etablissement_connu(self):
+        a = affaires.signaler("résidence les charmilles", "Évacuation", self.s)
+        self.assertEqual(a.compte, self.c)
+        self.assertEqual(Compte.objects.count(), 1)
+
+    def test_attribuer(self):
+        a = affaires.signaler("Foyer Les Aulnes", "SST", self.s)
+        self.client.post(f"/suivi/affaire/{a.pk}/action/", {"quoi": "modifier", "responsable": self.m.pk, "montant": "0"})
+        a.refresh_from_db()
+        self.assertEqual((a.responsable, a.apporteur), (self.m, self.s))
+        lignes = {x["utilisateur"].username: x for x in activite.compteurs(activite.debut_semaine())}
+        self.assertEqual(lignes["steven"]["apportees"], 1)
+
+    def test_champs_obligatoires(self):
+        self.assertContains(self.client.post("/suivi/signaler/", {"etablissement": "X"}), "ce qui est demandé")
+        self.assertFalse(Affaire.objects.exists())

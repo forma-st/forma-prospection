@@ -14,7 +14,10 @@ class Affaire(models.Model):
     etape = models.CharField(max_length=10, choices=regles.ETAPE_CHOICES, default="qual")
     probabilite = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Vide = probabilité par défaut de l'étape.")
     signature_prevue = models.DateField("Signature prévue", null=True, blank=True)
-    responsable = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="affaires")
+    responsable = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="affaires",
+                                    help_text="Qui suit l'affaire. Vide = à attribuer.")
+    apporteur = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="affaires_apportees",
+                                  verbose_name="Apportée par", help_text="Qui a repéré l'opportunité : administratif, formateur sur le terrain, commercial…")
     prochaine_tache = models.ForeignKey("prospection.Tache", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     devis_numero = models.CharField("N° de devis", max_length=40, blank=True)
     devis_date = models.DateField("Devis envoyé le", null=True, blank=True)

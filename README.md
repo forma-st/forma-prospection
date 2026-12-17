@@ -9,7 +9,8 @@ Application **indépendante** de FORM'AO (suivi, veille et gestion des appels d'
   - **Affaires** : pipeline en colonnes (Qualifiée, Proposition à faire, Devis envoyé, Négociation), montant, montant pondéré, filtre par personne, glisser-déposer pour changer d'étape ;
   - fiche affaire : probabilité, signature prévue, devis référencé (émis dans l'outil de facturation), prochaine action obligatoire qui arrive dans Ma journée, fil d'activité repris de la fiche ;
   - gagnée : la fiche passe « Client » ; perdue (avec motif) : la fiche revient en prospection dans 11 mois ;
-  - **Équipe** : appels notés, RDV, devis et montant signé par personne, fil d'activité de la semaine ou du mois, affaires à surveiller ;
+  - **Signaler une opportunité** : n'importe qui (administratif, formateurs, direction) signale un besoin ; l'affaire arrive « à attribuer » avec le nom de qui l'a apportée ;
+  - **Équipe** : appels notés, RDV, devis, opportunités apportées et montant signé par personne, fil d'activité de la semaine ou du mois, affaires à surveiller ;
   - un accès par personne, avec les mêmes droits : `bash deploy/ajouter_utilisateur.sh steven Steven`.
 - **Prospects et fiche** :
   - score sur 100 (adéquation, intention, accessibilité) et palier A / B / C, avec l'explication en une phrase ;
