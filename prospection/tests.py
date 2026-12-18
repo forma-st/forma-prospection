@@ -1302,3 +1302,55 @@ class ThemeEtDonneesManquantes(TestCase):
         self.assertGreater(theme, css.index("Tableau de bord (Chiffres)"))
         self.assertGreater(css.index(".card.suivi{border-top:3px"), theme)
         self.assertIn("--anneau", css[theme:])
+
+
+class BoiteEnvoiFormulaire(TestCase):
+    """Ajouter ou modifier une boîte d'envoi ne doit jamais produire d'erreur serveur."""
+
+    BASE = {"action": "boite", "nom": "Matthieu", "adresse": "m@formast.example", "smtp_hote": "smtp.formast.example", "smtp_port": "587",
+            "smtp_securite": "starttls", "imap_port": "993", "plafond_jour": "40", "smtp_mot_de_passe": "secret"}
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user("julie", password="x", is_staff=True, is_superuser=True))
+
+    def poster(self, **kw):
+        return self.client.post("/prospection/messagerie/", {**self.BASE, **kw}, follow=True)
+
+    def test_ajout_puis_doublon_ouvre_la_boite_existante(self):
+        from .models import BoiteEnvoi
+        r = self.poster()
+        self.assertContains(r, "enregistrée")
+        b = BoiteEnvoi.objects.get()
+        self.assertEqual((b.smtp_port, b.plafond_jour, b.smtp_mot_de_passe), (587, 40, "secret"))
+        r = self.poster(adresse="M@Formast.example")  # même adresse, autre casse
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(BoiteEnvoi.objects.count(), 1)
+        self.assertContains(r, "existe déjà")
+        self.assertEqual(r.redirect_chain[-1][0], f"/prospection/messagerie/?boite={b.pk}#boite")
+        self.assertContains(r, f"Modifier {b.adresse}")
+
+    def test_nombres_vides_gardent_les_valeurs(self):
+        from .models import BoiteEnvoi
+        r = self.poster(smtp_port="", imap_port="", plafond_jour="")
+        self.assertContains(r, "enregistrée")
+        b = BoiteEnvoi.objects.get()
+        self.assertEqual((b.smtp_port, b.imap_port, b.plafond_jour), (587, 993, 40))
+
+    def test_valeurs_refusees_sans_erreur_serveur(self):
+        from .models import BoiteEnvoi
+        for kw, attendu in [({"smtp_port": "abc"}, "Port SMTP"), ({"plafond_jour": "70000"}, "Envois max. par jour"),
+                            ({"adresse": "pas une adresse"}, "pas une adresse e-mail valide"), ({"smtp_hote": ""}, "obligatoires"),
+                            ({"smtp_securite": "tls"}, "Sécurité SMTP"), ({"nom": "x" * 200}, "Nom")]:
+            r = self.poster(**kw)
+            self.assertEqual(r.status_code, 200, kw)
+            self.assertContains(r, attendu, msg_prefix=str(kw))
+        self.assertFalse(BoiteEnvoi.objects.exists())
+
+    def test_modification_sans_changer_le_mot_de_passe(self):
+        from .models import BoiteEnvoi
+        self.poster()
+        b = BoiteEnvoi.objects.get()
+        r = self.poster(boite_id=str(b.pk), nom="Nouveau nom", smtp_mot_de_passe="")
+        self.assertContains(r, "enregistrée")
+        b.refresh_from_db()
+        self.assertEqual((b.nom, b.smtp_mot_de_passe), ("Nouveau nom", "secret"))

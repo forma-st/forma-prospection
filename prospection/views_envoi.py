@@ -6,6 +6,8 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -133,6 +135,53 @@ CHAMPS_BOITE = ["nom", "adresse", "nom_affiche", "smtp_hote", "smtp_port", "smtp
                 "imap_identifiant", "plafond_jour", "signature"]
 
 
+LIBELLES_BOITE = {"nom": "Nom", "adresse": "Adresse", "nom_affiche": "Nom affiché", "smtp_hote": "Serveur SMTP", "smtp_securite": "Sécurité SMTP",
+                  "smtp_identifiant": "Identifiant SMTP", "smtp_mot_de_passe": "Mot de passe SMTP", "imap_hote": "Serveur IMAP",
+                  "imap_identifiant": "Identifiant IMAP", "imap_mot_de_passe": "Mot de passe IMAP", "signature": "Signature"}
+NOMBRES_BOITE = {"smtp_port": ("Port SMTP", 1, 65535), "imap_port": ("Port IMAP", 1, 65535), "plafond_jour": ("Envois max. par jour", 1, 200)}
+
+
+def _boite_depuis_formulaire(request) -> tuple[BoiteEnvoi, str]:
+    """Boîte remplie depuis le formulaire, et le message d'erreur à afficher (vide si tout est bon). Rien n'est enregistré ici."""
+    b = BoiteEnvoi.objects.filter(pk=request.POST.get("boite_id") or None).first() or BoiteEnvoi(utilisateur=request.user)
+    erreurs = []
+    for champ in CHAMPS_BOITE:
+        if champ not in request.POST:
+            continue
+        v = request.POST[champ].strip()
+        if champ in NOMBRES_BOITE:
+            lib, mini, maxi = NOMBRES_BOITE[champ]
+            if not v:
+                continue  # vide : on garde la valeur actuelle (ou celle par défaut)
+            if not v.isdigit() or not mini <= int(v) <= maxi:
+                erreurs.append(f"{lib} : un nombre entre {mini} et {maxi}.")
+                continue
+            v = int(v)
+        elif champ == "adresse":
+            v = v.lower()
+        setattr(b, champ, v)
+    for champ in ("smtp_mot_de_passe", "imap_mot_de_passe"):
+        if request.POST.get(champ):
+            setattr(b, champ, request.POST[champ])
+    b.actif = bool(request.POST.get("actif", "1"))
+    if not (b.adresse and b.smtp_hote):
+        erreurs.append("Adresse et serveur SMTP obligatoires.")
+    else:
+        try:
+            validate_email(b.adresse)
+        except ValidationError:
+            erreurs.append(f"« {b.adresse} » n'est pas une adresse e-mail valide.")
+        if BoiteEnvoi.objects.filter(adresse__iexact=b.adresse).exclude(pk=b.pk).exists():
+            erreurs.append(f"La boîte {b.adresse} existe déjà : elle est ouverte ci-dessous pour la modifier.")
+    if not erreurs:
+        try:
+            b.full_clean(exclude=["utilisateur"])
+        except ValidationError as e:
+            for champ, msgs in e.message_dict.items():
+                erreurs.append(f"{LIBELLES_BOITE.get(champ, champ)} : {' '.join(msgs)}")
+    return b, " ".join(erreurs)
+
+
 @login_required
 def messagerie_page(request):
     p = Parametres.get()
@@ -150,17 +199,12 @@ def messagerie_page(request):
             messages.success(request, "Mode test activé : aucun prospect ne reçoit rien." if p.mode_test else "Mode test désactivé : les e-mails partent réellement aux prospects.")
         elif a == "boite":
             _staff(request)
-            b = BoiteEnvoi.objects.filter(pk=request.POST.get("boite_id")).first() or BoiteEnvoi(utilisateur=request.user)
-            for champ in CHAMPS_BOITE:
-                if champ in request.POST:
-                    v = request.POST[champ].strip()
-                    setattr(b, champ, int(v) if champ in ("smtp_port", "imap_port", "plafond_jour") and v.isdigit() else v)
-            for champ in ("smtp_mot_de_passe", "imap_mot_de_passe"):
-                if request.POST.get(champ):
-                    setattr(b, champ, request.POST[champ])
-            b.actif = bool(request.POST.get("actif", "1"))
-            if not (b.adresse and b.smtp_hote):
-                messages.error(request, "Adresse et serveur SMTP obligatoires.")
+            b, erreur = _boite_depuis_formulaire(request)
+            if erreur:
+                messages.error(request, erreur)
+                deja = BoiteEnvoi.objects.filter(adresse__iexact=b.adresse).exclude(pk=b.pk).first() if b.adresse else None
+                if deja:  # ouvrir la boîte existante pour la modifier, au lieu de la recréer
+                    return redirect(f"{request.path}?boite={deja.pk}#boite")
             else:
                 b.save()
                 messages.success(request, f"Boîte {b.adresse} enregistrée. Testez la connexion.")
