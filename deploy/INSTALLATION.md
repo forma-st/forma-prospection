@@ -146,7 +146,7 @@ Le bouton « Chercher les coordonnées » d'une fiche, et chaque matin les 30 me
 
 1. l'annuaire officiel : adresse du siège, président, directeur général ou gérant (données publiques du registre) ;
 2. le site de l'entreprise (celui de la fiche, le domaine des e-mails connus, ou un domaine deviné et retenu seulement si le site cite le SIREN ou le nom) : téléphone du standard et e-mail générique (contact@, accueil@…) sur l'accueil, la page contact et les mentions légales ;
-3. en option, Google Places pour le standard quand le site n'en donne pas : renseignez `GOOGLE_PLACES_API_KEY=` dans le `.env` (clé de l'API « Places API (New) » sur la console Google Cloud ; un quota gratuit mensuel couvre largement 30 recherches par jour).
+3. en option, Google Places pour le standard quand le site n'en donne pas : lancez `bash deploy/cle_google.sh` et collez la clé (elle ne s'affiche pas ; elle est écrite dans le `.env` et l'outil redémarre) (clé de l'API « Places API (New) » sur la console Google Cloud ; un quota gratuit mensuel couvre largement 30 recherches par jour).
 
 Seules des coordonnées génériques sont prises sur le web : jamais d'e-mail nominatif. Rien de ce qui est déjà saisi n'est écrasé. Pour lancer à la main : `.venv/bin/python manage.py prospection_coordonnees --max 30`, ou `--id 12` pour une fiche.
 
@@ -172,3 +172,15 @@ Le script autorise les adresses Tailscale du Mac, active l'adresse sécurisée `
    `launchctl bootout gui/$(id -u)/fr.formast.prospection` (et de même pour `.matin` et `.envois`).
 
 **Pour le collègue :** invitez-le dans le réseau Tailscale (console > Users > Invite, ou partage de la seule machine avec « Share »), créez son compte dans *Réglages > Utilisateurs*, et donnez-lui l'adresse affichée. Les prospects, tâches et messages sont communs : vous travaillez sur la même base.
+
+## Envoyer par l'app Mail du Mac
+
+Si le serveur d'envoi refuse les connexions (blocage « Intrusion prevention », SMTP fermé), Forma Prospect peut faire envoyer les e-mails par l'app **Mail** du Mac où il tourne, avec le compte déjà configuré dans Mail.
+
+1. Messagerie > Modifier la boîte > **Envoyer par : App Mail du Mac** > Enregistrer.
+2. Cliquez sur **Tester** : la première fois, macOS demande d'autoriser le pilotage de Mail. Acceptez. Sinon : Réglages Système > Confidentialité et sécurité > Automatisation, cochez « Mail » sous Python (ou Terminal).
+3. Laissez Mail ouvert. Les messages programmés partent toutes les 5 minutes, dans les plages d'envoi et sous le plafond du jour ; une copie reste dans « Envoyés » ; chaque envoi est noté dans l'historique de la fiche.
+4. Onglet **Erreurs** : « Remettre les messages en erreur dans la file » relance ceux qui avaient échoué.
+
+Pour un message à part : « Ouvrir dans ma messagerie » ouvre le message tout prêt, puis « Je l'ai envoyé moi-même » le note dans l'historique de la fiche.
+

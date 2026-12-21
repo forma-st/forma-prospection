@@ -131,11 +131,11 @@ def desinscrire(request, pk):
 # ------------------------------------------------------------------ Messagerie
 
 
-CHAMPS_BOITE = ["nom", "adresse", "nom_affiche", "smtp_hote", "smtp_port", "smtp_securite", "smtp_identifiant", "imap_hote", "imap_port",
+CHAMPS_BOITE = ["mode", "nom", "adresse", "nom_affiche", "smtp_hote", "smtp_port", "smtp_securite", "smtp_identifiant", "imap_hote", "imap_port",
                 "imap_identifiant", "plafond_jour", "signature"]
 
 
-LIBELLES_BOITE = {"nom": "Nom", "adresse": "Adresse", "nom_affiche": "Nom affiché", "smtp_hote": "Serveur SMTP", "smtp_securite": "Sécurité SMTP",
+LIBELLES_BOITE = {"mode": "Envoyer par", "nom": "Nom", "adresse": "Adresse", "nom_affiche": "Nom affiché", "smtp_hote": "Serveur SMTP", "smtp_securite": "Sécurité SMTP",
                   "smtp_identifiant": "Identifiant SMTP", "smtp_mot_de_passe": "Mot de passe SMTP", "imap_hote": "Serveur IMAP",
                   "imap_identifiant": "Identifiant IMAP", "imap_mot_de_passe": "Mot de passe IMAP", "signature": "Signature"}
 NOMBRES_BOITE = {"smtp_port": ("Port SMTP", 1, 65535), "imap_port": ("Port IMAP", 1, 65535), "plafond_jour": ("Envois max. par jour", 1, 200)}
@@ -164,8 +164,8 @@ def _boite_depuis_formulaire(request) -> tuple[BoiteEnvoi, str]:
         if request.POST.get(champ):
             setattr(b, champ, request.POST[champ])
     b.actif = bool(request.POST.get("actif", "1"))
-    if not (b.adresse and b.smtp_hote):
-        erreurs.append("Adresse et serveur SMTP obligatoires.")
+    if not b.adresse or (b.mode == "serveur" and not b.smtp_hote):
+        erreurs.append("Adresse obligatoire." if b.mode == "mail_mac" else "Adresse et serveur SMTP obligatoires (ou choisissez « App Mail du Mac »).")
     else:
         try:
             validate_email(b.adresse)
@@ -206,7 +206,7 @@ def messagerie_page(request):
                 if deja:  # ouvrir la boîte existante pour la modifier, au lieu de la recréer
                     return redirect(f"{request.path}?boite={deja.pk}#boite")
             else:
-                accord = messagerie.accorder_port(b)
+                accord = messagerie.accorder_port(b) if b.mode == "serveur" else ""
                 b.save()
                 messages.success(request, f"Boîte {b.adresse} enregistrée. {accord + ' ' if accord else ''}Testez la connexion.")
         elif a == "tester":
@@ -232,19 +232,35 @@ def messagerie_page(request):
                         messages.error(request, str(e))
                 else:
                     messages.success(request, f"Message programmé pour le {timezone.localtime(m.prevu_le):%d/%m à %H h %M}.")
+        elif a == "envoye_main":
+            m = get_object_or_404(Message, pk=request.POST.get("message_id"), sens="sortant", statut__in=["a_valider", "programme", "erreur"])
+            messagerie.noter_envoi_manuel(m, request.user)
+            messages.success(request, f"Envoi noté dans l'historique de {m.compte or m.destinataire}.")
+        elif a == "valider_tout":
+            n = 0
+            for m in Message.objects.filter(sens="sortant", statut="a_valider"):
+                messagerie.programmer(m, request.user)
+                n += 1
+            messages.success(request, f"{n} message{'s' if n > 1 else ''} programmé{'s' if n > 1 else ''}. Ils partent par lots, dans les plages d'envoi et sous le plafond du jour.")
+        elif a == "reprendre":
+            n = messagerie.reprendre_erreurs()
+            messages.success(request, f"{n} message{'s' if n > 1 else ''} remis dans la file d'envoi.")
         elif a == "file":
             r = messagerie.traiter_file()
             messages.info(request, "Hors plage d'envoi : les messages partiront au prochain créneau." if r["hors_plage"] else f"{r['envoyes']} message(s) envoyé(s), {r['erreurs']} refusé(s).")
         return redirect(request.path + (f"?onglet={request.POST.get('onglet')}" if request.POST.get("onglet") else ""))
     onglet = request.GET.get("onglet", "a_valider")
     filtres = {"a_valider": ["a_valider"], "programmes": ["programme", "envoi"], "envoyes": ["envoye"], "erreurs": ["erreur", "annule"]}
-    file = Message.objects.filter(sens="sortant", statut__in=filtres.get(onglet, ["a_valider"])).select_related("compte", "contact", "boite").order_by("-cree_le")[:200]
+    file = list(Message.objects.filter(sens="sortant", statut__in=filtres.get(onglet, ["a_valider"])).select_related("compte", "contact", "boite").order_by("-cree_le")[:200])
+    for m in file:
+        m.mailto = messagerie.lien_mailto(m) if m.statut in ("a_valider", "programme", "erreur") else ""
     compteurs = {k: Message.objects.filter(sens="sortant", statut__in=v).count() for k, v in filtres.items()}
     boites = BoiteEnvoi.objects.all()
     return render(request, "prospection/messagerie.html", _ctx(
         request, p=p, boites=boites, file=file, onglet=onglet, compteurs=compteurs,
+        nb_erreurs=Message.objects.filter(sens="sortant", statut="erreur").count(),
         boite_edit=BoiteEnvoi.objects.filter(pk=request.GET.get("boite")).first(), dans_plage=messagerie.dans_les_plages(timezone.now(), p), maintenant=timezone.now(),
-        prochain=messagerie.prochain_creneau(timezone.now(), p), securites=BoiteEnvoi._meta.get_field("smtp_securite").choices,
+        prochain=messagerie.prochain_creneau(timezone.now(), p), securites=BoiteEnvoi._meta.get_field("smtp_securite").choices, modes=BoiteEnvoi.MODES,
     ))
 
 

@@ -1549,3 +1549,85 @@ class CoordonneesEnMasse(TestCase):
             call_command("prospection_enrichir", stdout=out)
         self.assertIn("déjà en cours", out.getvalue())
         self.assertEqual(enrichissement.en_attente().count(), 2)  # la recherche automatique a rempli la file
+
+
+from .services import mail_mac  # noqa: E402
+
+
+class EnvoiParMailMac(TestCase):
+    """Envoi par l'app Mail du Mac, rattachement à la boîte par défaut, envoi à la main tracé dans l'historique."""
+
+    def setUp(self):
+        p = Parametres.get()
+        p.mode_test = False
+        p.save()
+        self.u = User.objects.create_user("julie", password="x", is_staff=True)
+        self.client.force_login(self.u)
+        self.c = vexin()
+        avant = timezone.now() - timedelta(minutes=5)
+        # message préparé avant la création de toute boîte (cas signalé : « Aucune boîte d'envoi active »)
+        self.m = Message.objects.create(compte=self.c, destinataire="claire@vexin.example", objet="Formations SST", corps="Bonjour.",
+                                        statut="programme", prevu_le=avant)
+
+    def test_formulaire_boite_mail_sans_serveur(self):
+        r = self.client.post("/prospection/messagerie/", {"action": "boite", "mode": "mail_mac", "nom": "Matthieu", "adresse": "m@formast.example"}, follow=True)
+        self.assertContains(r, "Boîte m@formast.example enregistrée")
+        self.assertEqual(BoiteEnvoi.objects.get().mode, "mail_mac")
+        r = self.client.post("/prospection/messagerie/", {"action": "boite", "mode": "serveur", "nom": "X", "adresse": "x@formast.example"}, follow=True)
+        self.assertContains(r, "serveur SMTP obligatoires")
+
+    def test_message_sans_boite_part_par_mail(self):
+        b = BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", nom_affiche="Matthieu", mode="mail_mac")
+        with mock.patch.object(mail_mac, "_osascript", return_value="") as osa, mock.patch.object(messagerie, "dans_les_plages", return_value=True):
+            r = messagerie.traiter_file()
+        self.assertEqual(r["envoyes"], 1)
+        args = osa.call_args.args
+        self.assertEqual(args[1:2] + args[4:], ("Formations SST", "claire@vexin.example"))
+        self.assertIn("m@formast.example", args[3])
+        self.m.refresh_from_db()
+        self.assertEqual((self.m.statut, self.m.boite_id), ("envoye", b.pk))
+        self.assertTrue(self.c.activites.filter(type="email", texte__contains="Formations SST").exists())
+
+    def test_mail_non_autorise_garde_le_message_en_file(self):
+        BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", mode="mail_mac")
+        Message.objects.create(compte=self.c, destinataire="b@vexin.example", objet="2", corps="x", statut="programme", prevu_le=self.m.prevu_le)
+        refus = subprocess_result(1, "execution error: Not authorized to send Apple events to Mail. (-1743)")
+        with mock.patch.object(mail_mac, "disponible", return_value=True), mock.patch.object(mail_mac.subprocess, "run", return_value=refus) as run, \
+                mock.patch.object(messagerie, "dans_les_plages", return_value=True):
+            messagerie.traiter_file()
+        self.assertEqual(run.call_count, 1)  # un seul essai par passage
+        self.assertEqual(set(Message.objects.values_list("statut", flat=True)), {"programme"})
+        self.assertIn("Automatisation", BoiteEnvoi.objects.get().derniere_erreur)
+
+    def test_tester_boite_mail(self):
+        b = BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", mode="mail_mac")
+        with mock.patch.object(mail_mac, "_osascript", return_value="autre@formast.example, M@formast.example"):
+            self.assertIn("prêt", messagerie.tester_boite(b))
+        with mock.patch.object(mail_mac, "_osascript", return_value="autre@formast.example"):
+            self.assertIn("aucun de ses comptes", messagerie.tester_boite(b))
+
+    def test_envoi_a_la_main_trace_dans_le_crm(self):
+        r = self.client.get("/prospection/messagerie/?onglet=programmes")
+        self.assertContains(r, "mailto:claire@vexin.example?subject=Formations%20SST&amp;body=Bonjour.")
+        self.client.post("/prospection/messagerie/", {"action": "envoye_main", "message_id": self.m.pk})
+        self.m.refresh_from_db()
+        self.assertEqual(self.m.statut, "envoye")
+        self.assertTrue(self.c.activites.filter(type="email", texte__startswith="E-mail envoyé depuis ma messagerie").exists())
+
+    def test_pas_de_lien_si_opposition(self):
+        Opposition.objects.create(valeur="@vexin.example")
+        self.assertEqual(messagerie.lien_mailto(self.m), "")
+
+    def test_envoi_groupe_et_reprise_des_erreurs(self):
+        Message.objects.create(compte=self.c, destinataire="a@vexin.example", objet="a", corps="x", statut="a_valider")
+        Message.objects.create(compte=self.c, destinataire="b@vexin.example", objet="b", corps="x", statut="a_valider")
+        Message.objects.create(compte=self.c, destinataire="e@vexin.example", objet="e", corps="x", statut="erreur", erreur="refus")
+        self.client.post("/prospection/messagerie/", {"action": "valider_tout"})
+        self.assertFalse(Message.objects.filter(statut="a_valider").exists())
+        self.assertContains(self.client.get("/prospection/messagerie/?onglet=erreurs"), "Remettre les 1 messages")
+        self.client.post("/prospection/messagerie/", {"action": "reprendre"})
+        self.assertEqual(Message.objects.filter(statut="programme").count(), 4)
+
+
+def subprocess_result(code, err):
+    return SimpleNamespace(returncode=code, stdout="", stderr=err)

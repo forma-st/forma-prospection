@@ -22,6 +22,7 @@ from django.utils.text import slugify
 from django.utils import timezone
 
 from ..models import Activite, BoiteEnvoi, Message, Parametres, ProfilEntreprise
+from . import mail_mac
 from .rgpd import est_oppose
 
 log = logging.getLogger("prospection.messagerie")
@@ -148,6 +149,7 @@ def _smtp(b: BoiteEnvoi):
 # Ports usuels : 465 = SSL dès la connexion, 587 = connexion simple puis STARTTLS.
 PORT_PAR_SECURITE = {"ssl": 465, "starttls": 587}
 PAUSE_APRES_REFUS = timedelta(hours=1)
+PAUSE_MAIL = timedelta(minutes=10)
 
 
 def accorder_port(b: BoiteEnvoi) -> str:
@@ -195,17 +197,22 @@ def expliquer(e: Exception, cote: str, b: BoiteEnvoi) -> str:
 
 
 def tester_boite(b: BoiteEnvoi) -> str:
-    """Connexion SMTP (et IMAP si renseigné) sans rien envoyer. Renvoie un compte rendu lisible.
+    """Connexion SMTP (ou app Mail) et IMAP si renseigné, sans rien envoyer. Renvoie un compte rendu lisible.
     Un test IMAP réussi lève la pause de la relève ; un refus la (re)pose."""
-    try:
-        with _smtp(b):
-            pass
-        res = "Envoi (SMTP) : connexion réussie."
-        BoiteEnvoi.objects.filter(pk=b.pk).update(smtp_pause_jusqua=None)
-    except Exception as e:
-        res = f"Envoi (SMTP) : {expliquer(e, 'smtp', b)}"
-        if est_refus(e):
-            BoiteEnvoi.objects.filter(pk=b.pk).update(smtp_pause_jusqua=timezone.now() + PAUSE_APRES_REFUS)
+    if b.mode == "mail_mac":
+        res = mail_mac.tester(b.adresse)
+        if "prêt" in res:
+            BoiteEnvoi.objects.filter(pk=b.pk).update(smtp_pause_jusqua=None, derniere_erreur="")
+    else:
+        try:
+            with _smtp(b):
+                pass
+            res = "Envoi (SMTP) : connexion réussie."
+            BoiteEnvoi.objects.filter(pk=b.pk).update(smtp_pause_jusqua=None)
+        except Exception as e:
+            res = f"Envoi (SMTP) : {expliquer(e, 'smtp', b)}"
+            if est_refus(e):
+                BoiteEnvoi.objects.filter(pk=b.pk).update(smtp_pause_jusqua=timezone.now() + PAUSE_APRES_REFUS)
     if b.imap_hote:
         import imaplib
         try:
@@ -224,7 +231,12 @@ def envoyer(m: Message, p: Parametres | None = None, connexion=None) -> Message:
     """Envoie un message (déjà validé). Lève EnvoiImpossible avec une explication."""
     p = p or Parametres.get()
     if not m.boite or not m.boite.actif:
-        raise EnvoiImpossible("Aucune boîte d'envoi active : ajoutez-en une dans Messagerie.")
+        # message préparé avant la création de la boîte, ou boîte désactivée : on prend la boîte active par défaut
+        b = boite_par_defaut(m.valide_par)
+        if not b:
+            raise EnvoiImpossible("Aucune boîte d'envoi active : ajoutez-en une dans Messagerie.")
+        m.boite = b
+        Message.objects.filter(pk=m.pk).update(boite=b)
     if est_oppose(m.destinataire) or (m.contact and m.contact.oppose):
         Message.objects.filter(pk=m.pk).update(statut="annule", erreur="Destinataire sur la liste d'opposition.")
         raise EnvoiImpossible("Destinataire sur la liste d'opposition : envoi annulé.")
@@ -240,10 +252,17 @@ def envoyer(m: Message, p: Parametres | None = None, connexion=None) -> Message:
         e, vers = _construire(m, p)
         if connexion is not None:
             connexion.send_message(e)
+        elif m.boite.mode == "mail_mac":
+            mail_mac.envoyer(str(e["Subject"]), e.get_content(), str(e["From"]), vers)
         else:
             with _smtp(m.boite) as s:
                 s.send_message(e)
     except Exception as ex:
+        if isinstance(ex, mail_mac.MailIndisponible):  # Mail fermé ou non autorisé : on réessaie au passage suivant
+            explication = f"Envoi par Mail : {ex}"
+            Message.objects.filter(pk=m.pk).update(statut="programme", erreur=str(ex)[:1000])
+            BoiteEnvoi.objects.filter(pk=m.boite_id).update(derniere_erreur=explication[:500], smtp_pause_jusqua=timezone.now() + PAUSE_MAIL)
+            raise BoiteEnPause(explication) from ex
         explication = f"Envoi (SMTP) : {expliquer(ex, 'smtp', m.boite)}"
         if est_refus(ex):  # identification refusée ou blocage : le message repartira après la pause
             Message.objects.filter(pk=m.pk).update(statut="programme", erreur=str(ex)[:1000])
@@ -271,8 +290,9 @@ def traiter_file(maintenant: datetime | None = None, connexion=None) -> dict:
     if res["hors_plage"]:
         return res
     en_pause = set(BoiteEnvoi.objects.filter(smtp_pause_jusqua__gt=maintenant).values_list("pk", flat=True))
+    defaut = boite_par_defaut()
     for m in Message.objects.filter(sens="sortant", statut="programme", prevu_le__lte=maintenant).select_related("boite", "contact")[:200]:
-        if m.boite_id in en_pause:
+        if (m.boite_id if m.boite and m.boite.actif else getattr(defaut, "pk", None)) in en_pause:
             continue  # serveur qui a refusé : on attend la fin de la pause
         try:
             envoyer(m, p, connexion)
@@ -285,6 +305,33 @@ def traiter_file(maintenant: datetime | None = None, connexion=None) -> dict:
             log.info("Message %s non envoyé : %s", m.pk, e)
             res["erreurs"] += 1
     return res
+
+
+def lien_mailto(m: Message) -> str:
+    """Lien qui ouvre le message tout prêt dans la messagerie de l'ordinateur (Mail, Outlook…). Vide si le destinataire s'est opposé."""
+    from urllib.parse import quote
+    if not m.destinataire or est_oppose(m.destinataire) or (m.contact and m.contact.oppose):
+        return ""
+    return f"mailto:{quote(m.destinataire, safe='@')}?subject={quote(m.objet)}&body={quote(etiqueter_liens(m.corps, m))}"
+
+
+def noter_envoi_manuel(m: Message, utilisateur=None) -> Message:
+    """Message envoyé à la main depuis la messagerie : il sort de la file et l'envoi est gardé dans l'historique de la fiche."""
+    m.statut, m.envoye_le, m.erreur, m.redirige_test = "envoye", timezone.now(), "", False
+    m.valide_par = m.valide_par or utilisateur
+    m.save(update_fields=["statut", "envoye_le", "erreur", "redirige_test", "valide_par"])
+    if m.compte_id:
+        Activite.objects.create(compte_id=m.compte_id, contact=m.contact, type="email", utilisateur=utilisateur,
+                                texte=f"E-mail envoyé depuis ma messagerie : {m.objet}")
+    if m.contact and not m.contact.informe_le:
+        m.contact.informe_le = timezone.now()
+        m.contact.save(update_fields=["informe_le"])
+    return m
+
+
+def reprendre_erreurs() -> int:
+    """Remet dans la file les messages refusés (pas ceux annulés), au prochain créneau."""
+    return Message.objects.filter(sens="sortant", statut="erreur").update(statut="programme", erreur="", prevu_le=prochain_creneau(timezone.now()))
 
 
 def programmer(m: Message, valide_par=None, quand: datetime | None = None) -> Message:

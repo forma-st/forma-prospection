@@ -456,7 +456,10 @@ class BoiteEnvoi(models.Model):
     adresse = models.EmailField(unique=True)
     nom_affiche = models.CharField("Nom affiché", max_length=120, blank=True)
     utilisateur = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="boites_envoi")
-    smtp_hote = models.CharField("Serveur SMTP", max_length=120)
+    MODES = [("serveur", "Serveur d'envoi (SMTP)"), ("mail_mac", "App Mail du Mac")]
+    mode = models.CharField("Envoyer par", max_length=10, choices=MODES, default="serveur",
+                            help_text="« App Mail du Mac » : Forma Prospect demande à Mail d'envoyer, avec le compte qui y est configuré.")
+    smtp_hote = models.CharField("Serveur SMTP", max_length=120, blank=True)
     smtp_port = models.PositiveIntegerField(default=587)
     smtp_securite = models.CharField(max_length=8, choices=[("starttls", "STARTTLS (587)"), ("ssl", "SSL (465)"), ("aucune", "Aucune")], default="starttls")
     smtp_identifiant = models.CharField(max_length=150, blank=True)
