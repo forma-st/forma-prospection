@@ -270,7 +270,10 @@ def messagerie_page(request):
     filtres = {"a_valider": ["a_valider"], "programmes": ["programme", "envoi"], "envoyes": ["envoye"], "erreurs": ["erreur", "annule"]}
     file = list(Message.objects.filter(sens="sortant", statut__in=filtres.get(onglet, ["a_valider"])).select_related("compte", "contact", "boite").order_by("-cree_le")[:200])
     for m in file:
-        m.mailto = messagerie.lien_mailto(m) if m.statut in ("a_valider", "programme", "erreur") else ""
+        en_attente = m.statut in ("a_valider", "programme", "erreur")
+        if en_attente:  # affiché tel qu'il partira : signature réelle, jamais [Prénom Nom]
+            m.corps = messagerie.finaliser_signature(m.corps, m.boite or messagerie.boite_par_defaut(m.valide_par), m.valide_par)
+        m.mailto = messagerie.lien_mailto(m) if en_attente else ""
     compteurs = {k: Message.objects.filter(sens="sortant", statut__in=v).count() for k, v in filtres.items()}
     boites = BoiteEnvoi.objects.all()
     return render(request, "prospection/messagerie.html", _ctx(

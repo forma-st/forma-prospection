@@ -68,11 +68,13 @@ def prochain_creneau(moment: datetime, p: Parametres | None = None) -> datetime:
 
 
 def appliquer_signature(texte: str, boite: BoiteEnvoi | None) -> str:
+    texte = texte.replace("\r\n", "\n")  # texte venu d'un formulaire
     if boite and boite.signature:
+        signature = boite.signature.replace("\r\n", "\n").strip()
         bloc = "[Prénom Nom]\nFORMA'ST – Formation santé et sécurité au travail\n[Téléphone]"
         if bloc in texte:
-            return texte.replace(bloc, boite.signature.strip())
-        return texte.replace("[Prénom Nom]", boite.signature.strip()).replace("\n[Téléphone]", "")
+            return texte.replace(bloc, signature)
+        return texte.replace("[Prénom Nom]", signature).replace("\n[Téléphone]", "")
     return texte
 
 

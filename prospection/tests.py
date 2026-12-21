@@ -1748,3 +1748,24 @@ class ReponsesParMailEtRenvoi(TestCase):
         with mock.patch.object(reponses, "relever_tout", return_value={"reponses": 2, "erreurs": []}):
             r = self.client.post("/prospection/messagerie/", {"action": "releve"}, follow=True)
         self.assertContains(r, "2 réponses relevées")
+
+
+class SignatureFormulaire(TestCase):
+    """Texte et signature saisis dans un formulaire (retours à la ligne \\r\\n) : pas de ligne en double, pas de crochets."""
+
+    def test_crlf(self):
+        b = BoiteEnvoi(adresse="m@formast.example", signature="Matthieu Landon\r\nFORMA'ST\r\n06 00 00 00 00")
+        bloc = "[Prénom Nom]\r\nFORMA'ST – Formation santé et sécurité au travail\r\n[Téléphone]"
+        t = messagerie.finaliser_signature(f"Bien cordialement,\r\n{bloc}\r\n\r\nMention.", b)
+        self.assertEqual(t, "Bien cordialement,\nMatthieu Landon\nFORMA'ST\n06 00 00 00 00\n\nMention.\n")
+
+    def test_messagerie_affiche_la_signature_reelle(self):
+        u = User.objects.create_user("julie", password="x", is_staff=True)
+        self.client.force_login(u)
+        BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", signature="Matthieu Landon")
+        Message.objects.create(compte=vexin(), destinataire="c@vexin.example", objet="o", statut="a_valider",
+                               corps="Bonjour.\n\n[Prénom Nom]\nFORMA'ST – Formation santé et sécurité au travail\n[Téléphone]")
+        r = self.client.get("/prospection/messagerie/")
+        self.assertContains(r, "Matthieu Landon")
+        self.assertNotContains(r, "[Prénom Nom]</textarea")
+        self.assertNotContains(r, "[Téléphone]</textarea")
