@@ -206,8 +206,9 @@ def messagerie_page(request):
                 if deja:  # ouvrir la boîte existante pour la modifier, au lieu de la recréer
                     return redirect(f"{request.path}?boite={deja.pk}#boite")
             else:
+                accord = messagerie.accorder_port(b)
                 b.save()
-                messages.success(request, f"Boîte {b.adresse} enregistrée. Testez la connexion.")
+                messages.success(request, f"Boîte {b.adresse} enregistrée. {accord + ' ' if accord else ''}Testez la connexion.")
         elif a == "tester":
             b = get_object_or_404(BoiteEnvoi, pk=request.POST.get("boite_id"))
             messages.info(request, messagerie.tester_boite(b))
@@ -242,7 +243,7 @@ def messagerie_page(request):
     boites = BoiteEnvoi.objects.all()
     return render(request, "prospection/messagerie.html", _ctx(
         request, p=p, boites=boites, file=file, onglet=onglet, compteurs=compteurs,
-        boite_edit=BoiteEnvoi.objects.filter(pk=request.GET.get("boite")).first(), dans_plage=messagerie.dans_les_plages(timezone.now(), p),
+        boite_edit=BoiteEnvoi.objects.filter(pk=request.GET.get("boite")).first(), dans_plage=messagerie.dans_les_plages(timezone.now(), p), maintenant=timezone.now(),
         prochain=messagerie.prochain_creneau(timezone.now(), p), securites=BoiteEnvoi._meta.get_field("smtp_securite").choices,
     ))
 

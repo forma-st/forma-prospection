@@ -462,6 +462,8 @@ class BoiteEnvoi(models.Model):
     imap_identifiant = models.CharField(max_length=150, blank=True)
     imap_mot_de_passe = models.CharField(max_length=200, blank=True)
     imap_dernier_uid = models.PositiveIntegerField(default=0, editable=False)
+    imap_pause_jusqua = models.DateTimeField(null=True, blank=True, editable=False,
+                                             help_text="Relève suspendue après un refus du serveur, pour ne pas prolonger un blocage.")
     plafond_jour = models.PositiveSmallIntegerField("Envois max. par jour", default=40)
     signature = models.TextField(blank=True, help_text="Remplace [Prénom Nom] et [Téléphone] dans les messages.")
     actif = models.BooleanField(default=True)

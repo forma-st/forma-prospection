@@ -170,10 +170,17 @@ def relever(boite: BoiteEnvoi, limite: int = 200) -> int:
 
 def relever_tout() -> dict:
     res = {"reponses": 0, "erreurs": []}
+    from .messagerie import PAUSE_APRES_REFUS, est_refus, expliquer
+    maintenant = timezone.now()
     for b in BoiteEnvoi.objects.filter(actif=True).exclude(imap_hote=""):
+        if b.imap_pause_jusqua and b.imap_pause_jusqua > maintenant:
+            continue  # serveur qui a refusé : on attend, sinon le blocage se prolonge
         try:
             res["reponses"] += relever(b)
         except Exception as e:
             res["erreurs"].append(f"{b.adresse} : {e}")
-            BoiteEnvoi.objects.filter(pk=b.pk).update(derniere_erreur=f"Relève : {e}"[:500])
+            maj = {"derniere_erreur": f"Relève des réponses : {expliquer(e, 'imap', b)}"[:500]}
+            if est_refus(e):
+                maj["imap_pause_jusqua"] = maintenant + PAUSE_APRES_REFUS
+            BoiteEnvoi.objects.filter(pk=b.pk).update(**maj)
     return res

@@ -1354,3 +1354,82 @@ class BoiteEnvoiFormulaire(TestCase):
         self.assertContains(r, "enregistrée")
         b.refresh_from_db()
         self.assertEqual((b.nom, b.smtp_mot_de_passe), ("Nouveau nom", "secret"))
+
+
+class BoiteEnvoiConnexion(TestCase):
+    """Erreurs de connexion expliquées, port accordé à la sécurité, relève en pause après un refus."""
+
+    def setUp(self):
+        from .models import BoiteEnvoi
+        self.b = BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", smtp_hote="smtp.formast.example", smtp_port=587,
+                                           smtp_securite="ssl", imap_hote="imap.formast.example", imap_mot_de_passe="x")
+
+    def test_accorder_port(self):
+        from .services import messagerie
+        self.assertIn("587 à 465", messagerie.accorder_port(self.b))
+        self.assertEqual(self.b.smtp_port, 465)
+        self.assertEqual(messagerie.accorder_port(self.b), "")
+        self.b.smtp_securite, self.b.smtp_port = "starttls", 2525  # port inhabituel : on n'y touche pas
+        self.assertEqual(messagerie.accorder_port(self.b), "")
+
+    def test_enregistrement_accorde_le_port(self):
+        self.client.force_login(User.objects.create_user("julie", password="x", is_staff=True, is_superuser=True))
+        r = self.client.post("/prospection/messagerie/", {"action": "boite", "boite_id": str(self.b.pk), "adresse": self.b.adresse,
+                                                          "smtp_hote": self.b.smtp_hote, "smtp_port": "587", "smtp_securite": "ssl"}, follow=True)
+        self.assertContains(r, "passé de 587 à 465")
+        self.b.refresh_from_db()
+        self.assertEqual(self.b.smtp_port, 465)
+
+    def test_explications(self):
+        import ssl
+        from .services import messagerie
+        e = ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1011)")
+        self.assertIn("465 avec SSL, ou 587 avec STARTTLS", messagerie.expliquer(e, "smtp", self.b))
+        bloque = Exception("unexpected response: b' NO Intrusion prevention active for 192.0.2.1'")
+        self.assertIn("Attendez au moins 30 minutes", messagerie.expliquer(bloque, "imap", self.b))
+        self.assertTrue(messagerie.est_refus(bloque))
+        self.assertIn("mot de passe refusé", messagerie.expliquer(Exception("b'[AUTHENTICATIONFAILED] Invalid credentials'"), "imap", self.b))
+        self.assertFalse(messagerie.est_refus(Exception("timed out")))
+
+    def test_releve_en_pause_apres_refus(self):
+        from unittest import mock
+        from .services import reponses
+        bloque = Exception("unexpected response: b' NO Intrusion prevention active for 192.0.2.1'")
+        with mock.patch.object(reponses, "relever", side_effect=bloque) as rel:
+            r = reponses.relever_tout()
+            self.assertEqual(len(r["erreurs"]), 1)
+            self.b.refresh_from_db()
+            self.assertIsNotNone(self.b.imap_pause_jusqua)
+            self.assertIn("Attendez au moins 30 minutes", self.b.derniere_erreur)
+            reponses.relever_tout()  # pendant la pause : aucune nouvelle tentative
+            self.assertEqual(rel.call_count, 1)
+            self.b.imap_pause_jusqua = timezone.now() - timedelta(minutes=1)
+            self.b.save()
+            reponses.relever_tout()  # pause finie : on réessaie
+            self.assertEqual(rel.call_count, 2)
+
+    def test_erreur_reseau_sans_pause(self):
+        from unittest import mock
+        from .services import reponses
+        with mock.patch.object(reponses, "relever", side_effect=TimeoutError("timed out")):
+            reponses.relever_tout()
+        self.b.refresh_from_db()
+        self.assertIsNone(self.b.imap_pause_jusqua)
+
+    def test_test_reussi_leve_la_pause(self):
+        from unittest import mock
+        from .services import messagerie
+        self.b.imap_pause_jusqua = timezone.now() + timedelta(hours=1)
+        self.b.save()
+        with mock.patch.object(messagerie, "_smtp", side_effect=ssl_erreur()), mock.patch("imaplib.IMAP4_SSL") as imap:
+            imap.return_value.__enter__.return_value.login.return_value = ("OK", [])
+            res = messagerie.tester_boite(self.b)
+        self.assertIn("587 avec STARTTLS", res)
+        self.assertIn("Réponses (IMAP) : connexion réussie", res)
+        self.b.refresh_from_db()
+        self.assertIsNone(self.b.imap_pause_jusqua)
+
+
+def ssl_erreur():
+    import ssl
+    return ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER] wrong version number")

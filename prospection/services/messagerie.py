@@ -141,22 +141,73 @@ def _smtp(b: BoiteEnvoi):
     return s
 
 
+# Ports usuels : 465 = SSL dès la connexion, 587 = connexion simple puis STARTTLS.
+PORT_PAR_SECURITE = {"ssl": 465, "starttls": 587}
+PAUSE_APRES_REFUS = timedelta(hours=1)
+
+
+def accorder_port(b: BoiteEnvoi) -> str:
+    """Corrige un port SMTP qui contredit la sécurité choisie (465 avec STARTTLS, 587 avec SSL). Renvoie ce qui a été changé."""
+    attendu = PORT_PAR_SECURITE.get(b.smtp_securite)
+    if attendu and b.smtp_port in PORT_PAR_SECURITE.values() and b.smtp_port != attendu:
+        ancien, b.smtp_port = b.smtp_port, attendu
+        return f"Port SMTP passé de {ancien} à {attendu} pour aller avec la sécurité « {b.get_smtp_securite_display()} »."
+    return ""
+
+
+def est_refus(e: Exception) -> bool:
+    """Le serveur a refusé l'identification ou bloque l'adresse : réessayer en boucle prolongerait le blocage."""
+    t = str(e).lower()
+    return any(m in t for m in ("intrusion", "authenticationfailed", "authentication failed", "invalid credentials", "login failed",
+                                "too many", "temporarily blocked", "blocked", "535", "534", "[auth]"))
+
+
+def expliquer(e: Exception, cote: str, b: BoiteEnvoi) -> str:
+    """Erreur technique traduite en conseil (cote : « smtp » ou « imap »). Le message d'origine reste entre parenthèses."""
+    t = str(e)
+    bas = t.lower()
+    brut = f" (détail : {t[:160]})" if t else ""
+    if "wrong_version_number" in bas or "wrong version number" in bas:
+        if cote == "smtp":
+            return (f"le port {b.smtp_port} ne va pas avec la sécurité « {b.get_smtp_securite_display()} ». "
+                    "Utilisez 465 avec SSL, ou 587 avec STARTTLS.")
+        return f"le port IMAP {b.imap_port} n'accepte pas une connexion chiffrée d'emblée. Utilisez 993."
+    if "intrusion" in bas or "too many" in bas or "temporarily blocked" in bas:
+        return ("le serveur bloque temporairement votre connexion internet après plusieurs essais refusés. "
+                "Attendez au moins 30 minutes sans retester, vérifiez l'identifiant (souvent l'adresse complète) et le mot de passe, "
+                f"puis retestez une seule fois. La relève automatique est mise en pause pendant ce temps{brut}.")
+    if est_refus(e):
+        return ("identifiant ou mot de passe refusé. L'identifiant est souvent l'adresse complète ; "
+                "avec la double authentification, il faut un mot de passe d'application" + brut + ".")
+    if "certificate" in bas:
+        return f"le certificat du serveur n'est pas reconnu : vérifiez le nom exact du serveur{brut}."
+    if "name or service not known" in bas or "nodename nor servname" in bas or "getaddrinfo" in bas:
+        return "serveur introuvable : vérifiez son nom (ex. ssl0.ovh.net, smtp.office365.com)."
+    if "timed out" in bas or "timeout" in bas or "connection refused" in bas:
+        return f"le serveur ne répond pas sur ce port : vérifiez le port et que votre réseau ne le bloque pas{brut}."
+    return f"échec{brut}."
+
+
 def tester_boite(b: BoiteEnvoi) -> str:
-    """Connexion SMTP (et IMAP si renseigné) sans rien envoyer. Renvoie un compte rendu lisible."""
+    """Connexion SMTP (et IMAP si renseigné) sans rien envoyer. Renvoie un compte rendu lisible.
+    Un test IMAP réussi lève la pause de la relève ; un refus la (re)pose."""
     try:
         with _smtp(b):
             pass
         res = "Envoi (SMTP) : connexion réussie."
     except Exception as e:
-        res = f"Envoi (SMTP) : échec – {e}"
+        res = f"Envoi (SMTP) : {expliquer(e, 'smtp', b)}"
     if b.imap_hote:
         import imaplib
         try:
             with imaplib.IMAP4_SSL(b.imap_hote, b.imap_port, timeout=30) as i:
                 i.login(b.imap_identifiant or b.adresse, b.imap_mot_de_passe)
             res += " Réponses (IMAP) : connexion réussie."
+            BoiteEnvoi.objects.filter(pk=b.pk).update(imap_pause_jusqua=None, derniere_erreur="")
         except Exception as e:
-            res += f" Réponses (IMAP) : échec – {e}"
+            res += f" Réponses (IMAP) : {expliquer(e, 'imap', b)}"
+            if est_refus(e):
+                BoiteEnvoi.objects.filter(pk=b.pk).update(imap_pause_jusqua=timezone.now() + PAUSE_APRES_REFUS)
     return res
 
 
