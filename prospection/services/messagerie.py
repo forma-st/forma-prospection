@@ -346,6 +346,26 @@ def noter_envoi_manuel(m: Message, utilisateur=None) -> Message:
     return m
 
 
+def renvoyer(m: Message, utilisateur=None) -> Message:
+    """Programme une copie d'un message déjà envoyé (typiquement après un envoi en mode test). L'original reste dans l'historique."""
+    copie = Message.objects.create(compte=m.compte, contact=m.contact, boite=m.boite, inscription=m.inscription, etape=m.etape,
+                                   destinataire=m.destinataire, objet=m.objet, corps=m.corps, note_qualite=m.note_qualite,
+                                   en_reponse_a=m.en_reponse_a)
+    return programmer(copie, utilisateur)
+
+
+def renvoyer_tests(utilisateur=None) -> int:
+    """Renvoie pour de vrai les messages partis en mode test et jamais renvoyés depuis."""
+    n = 0
+    for m in Message.objects.filter(sens="sortant", statut="envoye", redirige_test=True).select_related("compte", "contact"):
+        deja = Message.objects.filter(sens="sortant", destinataire=m.destinataire, objet=m.objet, cree_le__gt=m.cree_le,
+                                      redirige_test=False).exclude(statut="annule").exists()
+        if not deja and not est_oppose(m.destinataire) and not (m.contact and m.contact.oppose):
+            renvoyer(m, utilisateur)
+            n += 1
+    return n
+
+
 def reprendre_erreurs() -> int:
     """Remet dans la file les messages refusés (pas ceux annulés), au prochain créneau."""
     return Message.objects.filter(sens="sortant", statut="erreur").update(statut="programme", erreur="", prevu_le=prochain_creneau(timezone.now()))

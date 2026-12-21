@@ -469,6 +469,7 @@ class BoiteEnvoi(models.Model):
     imap_identifiant = models.CharField(max_length=150, blank=True)
     imap_mot_de_passe = models.CharField(max_length=200, blank=True)
     imap_dernier_uid = models.PositiveIntegerField(default=0, editable=False)
+    mail_releve_le = models.DateTimeField(null=True, blank=True, editable=False, help_text="Dernière lecture des réponses dans l'app Mail.")
     smtp_pause_jusqua = models.DateTimeField(null=True, blank=True, editable=False,
                                              help_text="Envois suspendus après un refus du serveur, pour ne pas prolonger un blocage.")
     imap_pause_jusqua = models.DateTimeField(null=True, blank=True, editable=False,

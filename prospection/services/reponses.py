@@ -168,11 +168,45 @@ def relever(boite: BoiteEnvoi, limite: int = 200) -> int:
     return n
 
 
+FENETRE_MAIL_MAX = 14 * 24 * 60  # minutes : à la première lecture, on remonte deux semaines
+
+
+def relever_mail(boite: BoiteEnvoi) -> int:
+    """Relève dans l'app Mail du Mac : réponses des contacts écrits par la prospection, sans serveur IMAP."""
+    from . import mail_mac
+    maintenant = timezone.now()
+    if boite.mail_releve_le:
+        minutes = min(FENETRE_MAIL_MAX, int((maintenant - boite.mail_releve_le).total_seconds() // 60) + 60)  # une heure de recouvrement
+    else:
+        minutes = FENETRE_MAIL_MAX
+    adresses = sorted(set(Message.objects.filter(sens="sortant", statut="envoye").exclude(destinataire="")
+                          .values_list("destinataire", flat=True)) | set(Contact.objects.exclude(email="").filter(oppose=False)
+                                                                        .filter(messages__sens="sortant").values_list("email", flat=True)))
+    n = 0
+    for brut in mail_mac.sources_recues(minutes, [a.lower() for a in adresses]):
+        try:
+            if enregistrer(boite, brut):
+                n += 1
+        except Exception as e:  # un e-mail illisible ne bloque pas la relève
+            log.warning("Réponse illisible dans Mail : %s", e)
+    BoiteEnvoi.objects.filter(pk=boite.pk).update(mail_releve_le=maintenant)
+    return n
+
+
 def relever_tout() -> dict:
     res = {"reponses": 0, "erreurs": []}
     from .messagerie import PAUSE_APRES_REFUS, est_refus, expliquer
     maintenant = timezone.now()
-    for b in BoiteEnvoi.objects.filter(actif=True).exclude(imap_hote=""):
+    from django.db.models import Q
+    for b in BoiteEnvoi.objects.filter(actif=True).filter(Q(mode="mail_mac") | ~Q(imap_hote="")):
+        if b.mode == "mail_mac":
+            from .mail_mac import MailIndisponible
+            try:
+                res["reponses"] += relever_mail(b)
+            except MailIndisponible as e:
+                res["erreurs"].append(f"{b.adresse} : {e}")
+                BoiteEnvoi.objects.filter(pk=b.pk).update(derniere_erreur=f"Relève des réponses dans Mail : {e}"[:500])
+            continue
         if b.imap_pause_jusqua and b.imap_pause_jusqua > maintenant:
             continue  # serveur qui a refusé : on attend, sinon le blocage se prolonge
         try:

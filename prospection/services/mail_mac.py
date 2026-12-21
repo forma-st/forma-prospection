@@ -32,6 +32,28 @@ end tell
 """
 
 
+SEPARATEUR = "\n=====FORMA-PROSPECT-SEPARATEUR=====\n"
+
+# Messages reçus depuis N minutes dont l'expéditeur est un contact connu : on renvoie leur source complète (en-têtes compris).
+SCRIPT_RELEVE = """on run argv
+  set n to (item 1 of argv) as integer
+  set adresses to item 2 of argv
+  set sep to item 3 of argv
+  set limite to (current date) - (n * minutes)
+  set res to {}
+  tell application "Mail"
+    set lot to (messages of inbox whose date received > limite)
+    repeat with m in lot
+      set a to extract address from (sender of m)
+      if adresses contains ("," & a & ",") then set end of res to (source of m)
+    end repeat
+  end tell
+  set AppleScript's text item delimiters to sep
+  return res as text
+end run
+"""
+
+
 class MailIndisponible(Exception):
     pass
 
@@ -64,6 +86,15 @@ def _osascript(script: str, *args: str, delai: int = 60) -> str:
 
 def envoyer(objet: str, corps: str, expediteur: str, destinataire: str) -> None:
     _osascript(SCRIPT_ENVOI, objet, corps, expediteur, destinataire)
+
+
+def sources_recues(minutes: int, adresses: list[str]) -> list[bytes]:
+    """Source des e-mails reçus dans Mail depuis `minutes` minutes, venant de l'une des adresses données."""
+    if not adresses:
+        return []
+    liste = "," + ",".join(a.lower() for a in adresses) + ","
+    sortie = _osascript(SCRIPT_RELEVE, str(max(1, minutes)), liste, SEPARATEUR, delai=180)
+    return [x.encode("utf-8", "replace") for x in sortie.split(SEPARATEUR.strip("\n")) if x.strip()]
 
 
 def adresses_configurees() -> list[str]:

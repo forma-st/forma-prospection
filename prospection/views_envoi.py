@@ -242,6 +242,23 @@ def messagerie_page(request):
                 messagerie.programmer(m, request.user)
                 n += 1
             messages.success(request, f"{n} message{'s' if n > 1 else ''} programmé{'s' if n > 1 else ''}. Ils partent par lots, dans les plages d'envoi et sous le plafond du jour.")
+        elif a == "renvoyer":
+            m = get_object_or_404(Message, pk=request.POST.get("message_id"), sens="sortant", statut="envoye")
+            if p.mode_test and m.redirige_test:
+                messages.warning(request, "Le mode test est toujours activé : ce renvoi partira encore vers l'adresse de test.")
+            c = messagerie.renvoyer(m, request.user)
+            messages.success(request, f"Message renvoyé : il part le {timezone.localtime(c.prevu_le):%d/%m à %H h %M}.")
+        elif a == "renvoyer_tests":
+            if p.mode_test:
+                messages.error(request, "Désactivez d'abord le mode test : sinon les messages repartiraient vers l'adresse de test.")
+            else:
+                n = messagerie.renvoyer_tests(request.user)
+                messages.success(request, f"{n} message{'s' if n > 1 else ''} envoyé{'s' if n > 1 else ''} en test {'sont' if n > 1 else 'est'} reprogrammé{'s' if n > 1 else ''} pour de vrai.")
+        elif a == "releve":
+            from .services import reponses
+            r = reponses.relever_tout()
+            messages.info(request, f"{r['reponses']} réponse{'s' if r['reponses'] > 1 else ''} relevée{'s' if r['reponses'] > 1 else ''}."
+                          + (" " + " ; ".join(r["erreurs"]) if r["erreurs"] else ""))
         elif a == "reprendre":
             n = messagerie.reprendre_erreurs()
             messages.success(request, f"{n} message{'s' if n > 1 else ''} remis dans la file d'envoi.")
@@ -259,6 +276,7 @@ def messagerie_page(request):
     return render(request, "prospection/messagerie.html", _ctx(
         request, p=p, boites=boites, file=file, onglet=onglet, compteurs=compteurs,
         nb_erreurs=Message.objects.filter(sens="sortant", statut="erreur").count(),
+        nb_tests=Message.objects.filter(sens="sortant", statut="envoye", redirige_test=True).count(),
         boite_edit=BoiteEnvoi.objects.filter(pk=request.GET.get("boite")).first(), dans_plage=messagerie.dans_les_plages(timezone.now(), p), maintenant=timezone.now(),
         prochain=messagerie.prochain_creneau(timezone.now(), p), securites=BoiteEnvoi._meta.get_field("smtp_securite").choices, modes=BoiteEnvoi.MODES,
     ))

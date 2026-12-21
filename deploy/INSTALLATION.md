@@ -182,5 +182,7 @@ Si le serveur d'envoi refuse les connexions (blocage « Intrusion prevention »,
 3. Laissez Mail ouvert. Les messages programmés partent toutes les 5 minutes, dans les plages d'envoi et sous le plafond du jour ; une copie reste dans « Envoyés » ; chaque envoi est noté dans l'historique de la fiche.
 4. Onglet **Erreurs** : « Remettre les messages en erreur dans la file » relance ceux qui avaient échoué.
 
+Les **réponses** sont lues dans Mail toutes les 5 minutes (bouton « Relever les réponses » pour le faire tout de suite) : seuls les e-mails des contacts écrits par la prospection sont lus. Chaque réponse est rattachée à la fiche, classée (intéressé, pas maintenant, absence, opposition…) et compte dans les Statistiques. Les envois faits en mode test n'y comptent pas ; onglet **Envoyés** : « Renvoyer » sur un message, ou « Renvoyer pour de vrai les messages envoyés en test » une fois le mode test désactivé.
+
 Pour un message à part : « Ouvrir dans ma messagerie » ouvre le message tout prêt, puis « Je l'ai envoyé moi-même » le note dans l'historique de la fiche.
 

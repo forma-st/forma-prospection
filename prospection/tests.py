@@ -1671,3 +1671,80 @@ class SignatureFinale(TestCase):
         m.refresh_from_db()
         self.assertNotIn("[Prénom Nom]", m.corps)  # l'historique garde le texte réellement envoyé
         self.assertNotIn("[Téléphone]", messagerie.lien_mailto(m))
+
+
+from .services import statistiques  # noqa: E402
+
+
+class ReponsesParMailEtRenvoi(TestCase):
+    """Réponses lues dans l'app Mail ; renvoi d'un message envoyé en test ; statistiques sans les tests."""
+
+    def setUp(self):
+        self.u = User.objects.create_user("julie", password="x", is_staff=True)
+        self.client.force_login(self.u)
+        self.c = vexin()
+        self.k = Contact.objects.create(compte=self.c, prenom="Claire", nom="Vasseur", email="claire@vexin.example")
+        self.b = BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", mode="mail_mac")
+        self.m = Message.objects.create(compte=self.c, contact=self.k, boite=self.b, destinataire="claire@vexin.example", objet="Formations SST",
+                                        corps="Bonjour.", statut="envoye", envoye_le=timezone.now() - timedelta(days=1), redirige_test=True)
+
+    def test_reponse_lue_dans_mail(self):
+        Message.objects.filter(pk=self.m.pk).update(redirige_test=False)
+        brut = ("From: Claire Vasseur <Claire@vexin.example>\r\nTo: m@formast.example\r\nSubject: Re: Formations SST\r\n"
+                "Message-ID: <rep1@vexin.example>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
+                "Bonjour, oui je suis intéressée, appelez-moi la semaine prochaine.\r\n")
+        sortie = brut + mail_mac.SEPARATEUR + brut  # deux fois le même : une seule réponse enregistrée
+        with mock.patch.object(mail_mac, "_osascript", return_value=sortie) as osa:
+            r = reponses.relever_tout()
+        self.assertEqual(r["reponses"], 1)
+        self.assertIn(",claire@vexin.example,", osa.call_args.args[2])  # seuls les contacts écrits sont lus
+        self.assertEqual(osa.call_args.args[1], str(reponses.FENETRE_MAIL_MAX))
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.statut, "A répondu")
+        self.b.refresh_from_db()
+        self.assertIsNotNone(self.b.mail_releve_le)
+        with mock.patch.object(mail_mac, "_osascript", return_value="") as osa:
+            reponses.relever_tout()
+        self.assertLess(int(osa.call_args.args[1]), 70)  # ensuite, seulement depuis la dernière lecture (plus une heure)
+        t = statistiques.mesurer(timezone.now() - timedelta(days=7), timezone.now())["total"]
+        self.assertEqual((t.envoyes, t.reponses), (1, 1))
+
+    def test_mail_non_autorise_pour_la_releve(self):
+        refus = SimpleNamespace(returncode=1, stdout="", stderr="Not authorized to send Apple events to Mail. (-1743)")
+        with mock.patch.object(mail_mac, "disponible", return_value=True), mock.patch.object(mail_mac.subprocess, "run", return_value=refus):
+            r = reponses.relever_tout()
+        self.assertEqual(r["reponses"], 0)
+        self.assertIn("Automatisation", BoiteEnvoi.objects.get().derniere_erreur)
+
+    def test_les_envois_de_test_ne_comptent_pas(self):
+        t = statistiques.mesurer(timezone.now() - timedelta(days=7), timezone.now())["total"]
+        self.assertEqual(t.envoyes, 0)
+
+    def test_renvoyer_un_message(self):
+        self.client.post("/prospection/messagerie/", {"action": "renvoyer", "message_id": self.m.pk})
+        copie = Message.objects.exclude(pk=self.m.pk).get()
+        self.assertEqual((copie.statut, copie.destinataire, copie.corps), ("programme", "claire@vexin.example", "Bonjour."))
+        self.m.refresh_from_db()
+        self.assertEqual(self.m.statut, "envoye")  # l'envoi de test reste dans l'historique
+
+    def test_renvoyer_tous_les_tests(self):
+        p = Parametres.get()
+        p.mode_test = True
+        p.save()
+        self.assertContains(self.client.get("/prospection/messagerie/?onglet=envoyes"), "Désactivez d'abord le mode test")
+        self.client.post("/prospection/messagerie/", {"action": "renvoyer_tests"})
+        self.assertEqual(Message.objects.count(), 1)
+        p.mode_test = False
+        p.save()
+        Opposition.objects.create(valeur="refus@vexin.example")
+        Message.objects.create(compte=self.c, destinataire="refus@vexin.example", objet="x", corps="x", statut="envoye",
+                               envoye_le=timezone.now(), redirige_test=True)
+        self.client.post("/prospection/messagerie/", {"action": "renvoyer_tests"})
+        self.assertEqual(Message.objects.filter(statut="programme").count(), 1)  # l'opposé n'est pas renvoyé
+        self.client.post("/prospection/messagerie/", {"action": "renvoyer_tests"})
+        self.assertEqual(Message.objects.filter(statut="programme").count(), 1)  # pas de doublon
+
+    def test_bouton_relever(self):
+        with mock.patch.object(reponses, "relever_tout", return_value={"reponses": 2, "erreurs": []}):
+            r = self.client.post("/prospection/messagerie/", {"action": "releve"}, follow=True)
+        self.assertContains(r, "2 réponses relevées")

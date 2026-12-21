@@ -64,7 +64,7 @@ def _cle(m: Message):
 
 def mesurer(debut: datetime, fin: datetime) -> dict:
     """Mesures globales, par séquence et par étape, pour les e-mails envoyés entre début et fin."""
-    envoyes = list(Message.objects.filter(sens="sortant", statut="envoye", envoye_le__gte=debut, envoye_le__lt=fin)
+    envoyes = list(Message.objects.filter(sens="sortant", statut="envoye", redirige_test=False, envoye_le__gte=debut, envoye_le__lt=fin)
                    .select_related("etape__sequence", "compte").order_by("envoye_le"))
     cles = {_cle(m) for m in envoyes}
     recus = [r for r in Message.objects.filter(sens="entrant", cree_le__gte=debut).select_related("compte").order_by("cree_le") if _cle(r) in cles]
