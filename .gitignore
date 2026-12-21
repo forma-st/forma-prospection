@@ -7,3 +7,4 @@ staticfiles/
 logs/
 sauvegardes/
 diagnostic_francetravail.txt
+enrichissement.lock

@@ -7,8 +7,14 @@
 <div class="bilan">{% for st, n in suite.par_statut %}<a class="chip {{ st|classe_statut }}" href="{% url 'prospection:prospects' %}?import={{ imp.pk }}&statut={{ st|urlencode }}&tout=1"><b>{{ n }}</b> {{ st|lower }}</a>{% endfor %}</div>
 <section class="card suite" aria-labelledby="suite-titre">
   <h2 id="suite-titre">Et maintenant ?</h2>
-  <p class="sub" style="margin:0 0 6px">{{ suite.total }} fiche{{ suite.total|pluralize }} créée{{ suite.total|pluralize }} ou complétée{{ suite.total|pluralize }}. Trois étapes pour en faire des rendez-vous.</p>
+  <p class="sub" style="margin:0 0 6px">{{ suite.total }} fiche{{ suite.total|pluralize }} créée{{ suite.total|pluralize }} ou complétée{{ suite.total|pluralize }}. Quatre étapes pour en faire des rendez-vous.</p>
   <ol class="etapes">
+    {% with k=suite.coord %}<li class="{% if k.total and not k.en_attente and k.recherches == k.total %}fait{% endif %}" id="coordonnees"><div><h3>Compléter les coordonnées</h3>
+      {% if k.en_attente %}<p><span class="chip info">En cours</span> Recherche en arrière-plan : {{ k.en_attente }} fiche{{ k.en_attente|pluralize }} sur {{ k.total }} encore à traiter. Comptez quelques secondes par fiche. <a href="{{ request.path }}#coordonnees">Actualiser</a></p>
+      {% elif k.recherches < k.total %}<p>{{ k.total }} fiche{{ k.total|pluralize }}, dont {{ k.recherches }} déjà recherchée{{ k.recherches|pluralize }}. L'outil cherche le SIREN, l'adresse et les dirigeants dans l'annuaire officiel, puis le standard et l'e-mail générique sur le site de l'entreprise.</p>
+      <form method="post" action="{% url 'prospection:coordonnees_en_masse' %}">{% csrf_token %}<input type="hidden" name="import" value="{{ imp.pk }}"><input type="hidden" name="retour" value="{{ request.path }}#coordonnees"><button class="btn sec">Rechercher les coordonnées</button></form>
+      {% else %}<p>Recherche terminée.</p>{% endif %}
+      <div class="bilan"><span class="chip"><b>{{ k.avec_tel }}</b> avec téléphone</span><span class="chip"><b>{{ k.avec_email }}</b> avec e-mail</span><span class="chip"><b>{{ k.avec_personne }}</b> avec une personne nommée</span>{% if k.total %}<a class="small" href="{% url 'prospection:prospects' %}?import={{ imp.pk }}&vue=sanscontact">Voir les fiches sans contact nommé</a>{% endif %}</div></div></li>{% endwith %}
     <li class="{% if not suite.a_planifier %}fait{% endif %}"><div><h3>Planifier les appels de qualification</h3>
       {% if suite.a_planifier %}<p>{{ suite.a_planifier }} fiche{{ suite.a_planifier|pluralize }} à qualifier n'{{ suite.a_planifier|pluralize:"a,ont" }} pas encore d'appel prévu. L'outil répartit un appel par fiche sur les jours ouvrés, en commençant par les meilleurs scores. Chaque jour, ils s'affichent dans Ma journée.</p>
       <form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="import" value="{{ imp.pk }}"><input type="hidden" name="retour" value="{{ request.path }}">

@@ -1,6 +1,7 @@
 """Réglages de l'outil de prospection FORMA'ST (application indépendante de FORM'AO)."""
 
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -114,3 +115,6 @@ LOGGING = {
     "loggers": {"django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False}},
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
+
+# Recherche des coordonnées lancée en arrière-plan après un import ou une sélection (jamais pendant les tests).
+ENRICHIR_EN_ARRIERE_PLAN = "test" not in sys.argv[1:2]

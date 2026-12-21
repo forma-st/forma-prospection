@@ -1477,3 +1477,75 @@ class EnvoisEnPause(TestCase):
         self.b.save()
         self.client.force_login(User.objects.create_user("julie", password="x", is_staff=True, is_superuser=True))
         self.assertContains(self.client.get("/prospection/messagerie/"), "Envois en pause jusqu")
+
+
+from .services import enrichissement  # noqa: E402
+
+
+class CoordonneesEnMasse(TestCase):
+    """Recherche des coordonnées après un import, sur une sélection, ou automatiquement."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user("julie", password="x"))
+        self.a = Compte.objects.create(nom="Alpha Logistique", code_postal="95000")
+        self.b = Compte.objects.create(nom="Beta BTP", siren="931122337")
+        self.ecarte = Compte.objects.create(nom="Gamma", statut="Écarté")
+
+    def test_demander_ignore_inactifs_et_deja_en_attente(self):
+        self.assertEqual(enrichissement.demander([self.a, self.b.pk, self.ecarte]), 2)
+        self.assertEqual(enrichissement.demander([self.a]), 0)
+        self.assertEqual(set(enrichissement.en_attente().values_list("nom", flat=True)), {"Alpha Logistique", "Beta BTP"})
+
+    def test_traiter_rapproche_puis_cherche_et_vide_la_file(self):
+        enrichissement.demander([self.a, self.b])
+        with mock.patch.object(enrichissement.sirene, "rapprocher", return_value=(False, "")) as rap, \
+                mock.patch.object(enrichissement.coordonnees, "enrichir", side_effect=[["standard : 01 02 03 04 05"], RuntimeError("site muet")]) as enr:
+            b = enrichissement.traiter()
+        self.assertEqual(rap.call_count, 1)  # seule la fiche sans SIREN passe par l'annuaire
+        self.assertEqual(enr.call_count, 2)
+        self.assertEqual((b["examines"], b["completes"], b["erreurs"], b["restants"]), (2, 1, 1, 0))
+        self.assertIsNotNone(Compte.objects.filter(coordonnees_le__isnull=False).first())  # l'erreur ne reste pas en file
+
+    def test_recherche_automatique_des_nouvelles_fiches(self):
+        self.assertEqual(enrichissement.demander_nouvelles(), 2)
+        Compte.objects.update(enrichir_demande_le=None)
+        p = Parametres.get()
+        p.coordonnees_auto = False
+        p.save()
+        self.assertEqual(enrichissement.demander_nouvelles(), 0)
+
+    def test_selection_en_masse_depuis_la_liste(self):
+        self.assertContains(self.client.get("/prospection/prospects/"), "Rechercher les coordonnées")
+        with mock.patch.object(enrichissement, "lancer") as lancer:
+            r = self.client.post("/prospection/coordonnees/", {"compte": [self.a.pk, self.b.pk], "retour": "https://ailleurs.example/"})
+        self.assertRedirects(r, "/prospection/prospects/", fetch_redirect_response=False)
+        lancer.assert_called_once()
+        self.assertEqual(enrichissement.en_attente().count(), 2)
+        self.assertContains(self.client.get("/prospection/prospects/"), "2 fiches en attente")
+
+    def test_import_lance_la_recherche_et_affiche_le_suivi(self):
+        entetes, lignes = imports.lire_fichier("x.csv", EXEMPLE_CSV.encode())
+        imp = ImportFichier.objects.create(nom_fichier="x.csv", entetes=entetes, lignes=lignes, correspondance=imports.deviner_correspondance(entetes))
+        with mock.patch.object(enrichissement, "lancer") as lancer:
+            r = self.client.post(f"/prospection/import/{imp.pk}/", {**{f"col{i}": c for i, c in enumerate(imp.correspondance)}, "appliquer": "1"}, follow=True)
+        lancer.assert_called_once()
+        self.assertContains(r, "Recherche des coordonnées lancée")
+        self.assertContains(r, "Compléter les coordonnées")
+        self.assertContains(r, "encore à traiter")
+        self.assertEqual(enrichissement.en_attente().count(), imp.comptes.count())
+
+    def test_reglage_recherche_automatique(self):
+        self.assertContains(self.client.get("/prospection/import/"), "Arrêter la recherche automatique")
+        self.client.post("/prospection/coordonnees/", {"auto": "0"})
+        self.assertFalse(Parametres.get().coordonnees_auto)
+        self.assertContains(self.client.get("/prospection/import/"), "Activer la recherche automatique")
+
+    def test_commande_verrou(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        with mock.patch.object(enrichissement, "traiter_avec_verrou", return_value=None):
+            out = StringIO()
+            call_command("prospection_enrichir", stdout=out)
+        self.assertIn("déjà en cours", out.getvalue())
+        self.assertEqual(enrichissement.en_attente().count(), 2)  # la recherche automatique a rempli la file

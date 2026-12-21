@@ -7,10 +7,15 @@
     <h2>Déposer un fichier</h2>
     <label class="f">Type de fichier<select name="type"><option value="prospects">Prospects (entreprises et contacts)</option><option value="historique">Historique des formations réalisées</option></select></label>
     <label class="f">Fichier CSV (séparateur « ; » ou « , ») ou Excel (.xlsx)<input type="file" name="fichier" accept=".csv,.txt,.xlsx" required></label>
-    <p class="small muted" style="margin:0">Étape suivante : vérification des colonnes et contrôle de chaque ligne (doublons, SIRET, opposition, e-mails personnels). Rien n'est enregistré avant votre validation.</p>
+    <p class="small muted" style="margin:0">Étape suivante : vérification des colonnes et contrôle de chaque ligne (doublons, SIRET, opposition, e-mails personnels). Rien n'est enregistré avant votre validation.{% if parametres.coordonnees_auto %} Après l'import, les coordonnées manquantes sont recherchées automatiquement.{% endif %}</p>
     <div><button class="btn">Analyser le fichier</button></div>
   </form>
   <div class="grid" style="gap:16px;align-content:start">
+    <div class="card" id="coordonnees"><h2>Recherche des coordonnées</h2>
+      <p class="small" style="margin-top:0">{% if parametres.coordonnees_auto %}<span class="chip ok">Automatique</span> Chaque nouvelle fiche (import, saisie, recherche automatique) est complétée en arrière-plan dans les minutes qui suivent.{% else %}<span class="chip">Arrêtée</span> Les nouvelles fiches ne sont pas complétées d'elles-mêmes. Vous pouvez lancer la recherche sur une sélection, depuis la liste des prospects.{% endif %}</p>
+      <p class="small muted">Sources : annuaire officiel des entreprises (SIREN, adresse, dirigeants), site web de l'entreprise (standard, e-mail générique comme contact@), Google en option. Aucun e-mail nominatif n'est deviné.</p>
+      <form method="post" action="{% url 'prospection:coordonnees_en_masse' %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.path }}#coordonnees">
+        {% if parametres.coordonnees_auto %}<button class="btn sm ghost" name="auto" value="0">Arrêter la recherche automatique</button>{% else %}<button class="btn sm sec" name="auto" value="1">Activer la recherche automatique</button>{% endif %}</form></div>
     <div class="card"><h2>Connexion à FORM'AO</h2>
       {% if formao_configuree %}<p class="small" style="margin-top:0">Reprenez de FORM'AO les acheteurs publics qui ont publié des avis retenus par la veille : un prospect par acheteur, un signal « acheteur public actif » par avis.</p>
       <div class="row"><form method="post" action="{% url 'prospection:acheteurs_ao' %}">{% csrf_token %}<button class="btn sec">Importer les acheteurs publics</button></form>

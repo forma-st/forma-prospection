@@ -13,6 +13,7 @@ urlpatterns = [
     path("compte/<int:pk>/action/", views.compte_action, name="compte_action"),
     path("import/", views.import_fichier, name="import"),
     path("import/<int:pk>/", views.import_detail, name="import_detail"),
+    path("coordonnees/", views.coordonnees_en_masse, name="coordonnees_en_masse"),
     path("import/<int:pk>/annuler/", views.import_annuler, name="import_annuler"),
     path("planifier-appels/", views.planifier_appels, name="planifier_appels"),
     path("import/acheteurs-ao/", views.acheteurs_ao, name="acheteurs_ao"),

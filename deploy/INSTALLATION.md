@@ -32,7 +32,7 @@ Le dépôt est privé : connectez-vous d'abord à GitHub (GitHub Desktop, ou `gh
 bash deploy/installer.sh --demarrage-auto
 ```
 
-Le script installe les dépendances, crée le fichier `.env`, prépare la base (avec un catalogue d'exemple) et vous demande un **identifiant et un mot de passe administrateur**. Avec `--demarrage-auto`, l'outil démarre aussitôt et redémarre à chaque ouverture de session ; le traitement du matin tourne à 7 h 40 (reprises, relances, annuaire, scores, sauvegarde) et les envois toutes les 5 minutes (séquences, file d'envoi, relève des réponses).
+Le script installe les dépendances, crée le fichier `.env`, prépare la base (avec un catalogue d'exemple) et vous demande un **identifiant et un mot de passe administrateur**. Avec `--demarrage-auto`, l'outil démarre aussitôt et redémarre à chaque ouverture de session ; le traitement du matin tourne à 7 h 40 (reprises, relances, annuaire, scores, sauvegarde) et les envois toutes les 5 minutes (séquences, file d'envoi, relève des réponses, recherche des coordonnées en attente).
 
 - `--demo` : ajoute des prospects **fictifs** pour faire le tour de l'outil. Pour les retirer : `.venv/bin/python manage.py charger_demo_prospection --effacer`.
 - Autre port : `PORT=8020 bash deploy/installer.sh --demarrage-auto`.
@@ -149,6 +149,8 @@ Le bouton « Chercher les coordonnées » d'une fiche, et chaque matin les 30 me
 3. en option, Google Places pour le standard quand le site n'en donne pas : renseignez `GOOGLE_PLACES_API_KEY=` dans le `.env` (clé de l'API « Places API (New) » sur la console Google Cloud ; un quota gratuit mensuel couvre largement 30 recherches par jour).
 
 Seules des coordonnées génériques sont prises sur le web : jamais d'e-mail nominatif. Rien de ce qui est déjà saisi n'est écrasé. Pour lancer à la main : `.venv/bin/python manage.py prospection_coordonnees --max 30`, ou `--id 12` pour une fiche.
+
+**En masse et automatiquement.** Chaque nouvelle fiche (import, saisie, recherche automatique) entre dans une file, traitée en arrière-plan toutes les 5 minutes : SIREN retrouvé dans l'annuaire si besoin, puis adresse, dirigeants, site, standard et e-mail générique. Depuis la liste des prospects, cochez des fiches puis « Rechercher les coordonnées ». Après un import, l'étape « Compléter les coordonnées » montre l'avancement. Le réglage se trouve dans Import de fichiers (« Arrêter la recherche automatique »). Pour vider la file à la main : `.venv/bin/python manage.py prospection_enrichir`.
 
 ## Partager avec un collègue par Tailscale
 

@@ -134,6 +134,7 @@ def prospects(request):
     return render(request, "prospection/prospects.html", _ctx(
         request, comptes=comptes, imp_filtre=imp, qs_sans_import=sans_import.urlencode(), vue=vue, vues=VUES, segments=regles.SEGMENT_CHOICES, statuts=regles.STATUTS, departements=deps, g=request.GET,
         affichage=affichage, qs_sans_affichage=q.urlencode(), colonnes=colonnes, sequences=Sequence.objects.filter(actif=True),
+        coord_en_attente=Compte.objects.filter(enrichir_demande_le__isnull=False).count(),
     ))
 
 
@@ -393,7 +394,12 @@ def import_detail(request, pk):
         if request.POST.get("appliquer"):
             if imp.type == "prospects":
                 r = imports.appliquer(imp, request.user)
-                messages.success(request, f"{r['crees']} prospects créés, {r['completes']} fiches existantes complétées.")
+                from .services import enrichissement
+                n = enrichissement.demander(imp.comptes.all()) if Parametres.get().coordonnees_auto else 0
+                if n:
+                    enrichissement.lancer()
+                messages.success(request, f"{r['crees']} prospects créés, {r['completes']} fiches existantes complétées."
+                                 + (f" Recherche des coordonnées lancée pour {n} fiche{'s' if n > 1 else ''}." if n else ""))
                 return redirect("prospection:import_detail", pk=imp.pk)
             r = imports.appliquer_historique(imp)
             messages.success(request, f"{r['crees']} formations enregistrées" + (f", {len(r['rejets'])} lignes rejetées (date ou prestation illisible)." if r["rejets"] else "."))
@@ -416,7 +422,7 @@ def import_detail(request, pk):
 
 def _suite_import(imp: ImportFichier) -> dict:
     """« Et maintenant ? » : ce qu'il reste à faire sur les fiches de cet import."""
-    from .services import qualification
+    from .services import enrichissement, qualification
     comptes = list(imp.comptes.prefetch_related("contacts"))
     par_statut = {}
     for c in comptes:
@@ -428,6 +434,7 @@ def _suite_import(imp: ImportFichier) -> dict:
         "avec_email": sum(1 for c in a_traiter if any(k.email for k in c.contacts_actifs())),
         "pas_maintenant": par_statut.get("Pas maintenant", 0), "rapport": imp.rapport or {},
         "fin_annulation": imp.applique_le + timedelta(days=30) if imp.applique_le else None,
+        "coord": enrichissement.bilan_comptes(imp.comptes.all()),
     }
 
 
@@ -448,6 +455,32 @@ def planifier_appels(request):
     else:
         messages.warning(request, "Rien à planifier : ces fiches ont déjà une tâche ouverte ou ne sont plus à qualifier.")
     return redirect(_retour_sur(request, reverse("prospection:journee")))
+
+
+@login_required
+@require_POST
+def coordonnees_en_masse(request):
+    """Recherche des coordonnées d'une sélection, d'un import, ou réglage de la recherche automatique."""
+    from .services import enrichissement
+    if request.POST.get("auto") in ("0", "1"):
+        p = Parametres.get()
+        p.coordonnees_auto = request.POST["auto"] == "1"
+        p.save(update_fields=["coordonnees_auto"])
+        messages.success(request, "Recherche automatique activée : chaque nouvelle fiche sera complétée dans les minutes qui suivent."
+                         if p.coordonnees_auto else "Recherche automatique arrêtée. Vous pouvez toujours la lancer sur une sélection.")
+        return redirect(_retour_sur(request, reverse("prospection:import")))
+    if request.POST.get("import", "").isdigit():
+        ids = list(Compte.objects.filter(import_fichier_id=int(request.POST["import"])).values_list("pk", flat=True))
+    else:
+        ids = [int(x) for x in request.POST.getlist("compte") if x.isdigit()]
+    n = enrichissement.demander(ids)
+    if n:
+        enrichissement.lancer()
+        messages.success(request, f"Recherche lancée pour {n} fiche{'s' if n > 1 else ''}. Elle tourne en arrière-plan : "
+                                  "comptez quelques secondes par fiche. Vous pouvez continuer à travailler.")
+    else:
+        messages.warning(request, "Rien à lancer : ces fiches sont déjà en attente, ou ce sont des clients, écartés ou opposés.")
+    return redirect(_retour_sur(request, reverse("prospection:prospects")))
 
 
 @login_required

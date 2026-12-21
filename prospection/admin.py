@@ -15,6 +15,7 @@ class ParametresAdmin(admin.ModelAdmin):
     fieldsets = [
         ("Score", {"fields": ["poids_adequation", "poids_intention", "poids_accessibilite", "seuil_palier_a", "seuil_palier_b",
                               "part_sst", "departements_prioritaires", "objectif_actions_jour"]}),
+        ("Coordonnées", {"fields": ["coordonnees_auto"]}),
         ("Messagerie", {"fields": ["mode_test", "adresse_test", "plages_envoi"]}),
         ("Coûts IA", {"fields": ["budget_ia_mensuel", "bloquer_ia_au_budget", "taux_usd_eur"],
                       "description": "Suivi et simulateur dans le menu « Coûts IA »."}),

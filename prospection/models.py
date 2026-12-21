@@ -41,6 +41,9 @@ class Parametres(models.Model):
     plages_envoi = models.CharField("Plages d'envoi", max_length=60, default="08:30-11:30,14:00-17:00",
                                     help_text="Heures de Paris, jours ouvrés uniquement.")
 
+    coordonnees_auto = models.BooleanField("Rechercher automatiquement les coordonnées des nouvelles fiches", default=True,
+                                           help_text="Annuaire officiel, site web et standard ; toutes les 5 minutes, en arrière-plan.")
+
     budget_ia_mensuel = models.PositiveIntegerField("Budget IA mensuel (€)", default=30,
                                                     help_text="Alerte dans « Ma journée » à partir de 80 % du budget.")
     bloquer_ia_au_budget = models.BooleanField("Suspendre l'IA une fois le budget atteint", default=True,
@@ -108,6 +111,7 @@ class Compte(models.Model):
     site_web = models.URLField(blank=True)
     adresse = models.CharField("Adresse du siège", max_length=255, blank=True)
     coordonnees_le = models.DateTimeField("Coordonnées recherchées le", null=True, blank=True)
+    enrichir_demande_le = models.DateTimeField("Recherche de coordonnées demandée le", null=True, blank=True, editable=False, db_index=True)
     idcc = models.CharField("IDCC", max_length=20, blank=True)
     opco = models.CharField("OPCO", max_length=60, blank=True)
     icpe = models.BooleanField("Site ICPE", default=False)
