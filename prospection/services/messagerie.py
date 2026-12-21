@@ -31,6 +31,10 @@ class EnvoiImpossible(Exception):
     pass
 
 
+class BoiteEnPause(EnvoiImpossible):
+    """Le serveur a refusé la connexion : la boîte est mise en pause et le message reste programmé."""
+
+
 def plages(p: Parametres | None = None) -> list[tuple[time, time]]:
     p = p or Parametres.get()
     res = []
@@ -173,9 +177,11 @@ def expliquer(e: Exception, cote: str, b: BoiteEnvoi) -> str:
                     "Utilisez 465 avec SSL, ou 587 avec STARTTLS.")
         return f"le port IMAP {b.imap_port} n'accepte pas une connexion chiffrée d'emblée. Utilisez 993."
     if "intrusion" in bas or "too many" in bas or "temporarily blocked" in bas:
-        return ("le serveur bloque temporairement votre connexion internet après plusieurs essais refusés. "
-                "Attendez au moins 30 minutes sans retester, vérifiez l'identifiant (souvent l'adresse complète) et le mot de passe, "
-                f"puis retestez une seule fois. La relève automatique est mise en pause pendant ce temps{brut}.")
+        quoi = "les envois automatiques sont" if cote == "smtp" else "la relève automatique des réponses est"
+        return ("le serveur bloque temporairement votre connexion internet après plusieurs connexions refusées. "
+                f"Attendez au moins 30 minutes sans retester ; {quoi} en pause pendant ce temps. "
+                "Vérifiez aussi les autres appareils du bureau qui utilisent cette adresse (Mail, Outlook, téléphone) : "
+                f"un ancien mot de passe enregistré sur l'un d'eux suffit à entretenir le blocage{brut}.")
     if est_refus(e):
         return ("identifiant ou mot de passe refusé. L'identifiant est souvent l'adresse complète ; "
                 "avec la double authentification, il faut un mot de passe d'application" + brut + ".")
@@ -195,8 +201,11 @@ def tester_boite(b: BoiteEnvoi) -> str:
         with _smtp(b):
             pass
         res = "Envoi (SMTP) : connexion réussie."
+        BoiteEnvoi.objects.filter(pk=b.pk).update(smtp_pause_jusqua=None)
     except Exception as e:
         res = f"Envoi (SMTP) : {expliquer(e, 'smtp', b)}"
+        if est_refus(e):
+            BoiteEnvoi.objects.filter(pk=b.pk).update(smtp_pause_jusqua=timezone.now() + PAUSE_APRES_REFUS)
     if b.imap_hote:
         import imaplib
         try:
@@ -235,8 +244,13 @@ def envoyer(m: Message, p: Parametres | None = None, connexion=None) -> Message:
             with _smtp(m.boite) as s:
                 s.send_message(e)
     except Exception as ex:
+        explication = f"Envoi (SMTP) : {expliquer(ex, 'smtp', m.boite)}"
+        if est_refus(ex):  # identification refusée ou blocage : le message repartira après la pause
+            Message.objects.filter(pk=m.pk).update(statut="programme", erreur=str(ex)[:1000])
+            BoiteEnvoi.objects.filter(pk=m.boite_id).update(derniere_erreur=explication[:500], smtp_pause_jusqua=timezone.now() + PAUSE_APRES_REFUS)
+            raise BoiteEnPause(explication) from ex
         Message.objects.filter(pk=m.pk).update(statut="erreur", erreur=str(ex)[:1000])
-        BoiteEnvoi.objects.filter(pk=m.boite_id).update(derniere_erreur=str(ex)[:500])
+        BoiteEnvoi.objects.filter(pk=m.boite_id).update(derniere_erreur=explication[:500])
         raise EnvoiImpossible(f"Envoi refusé par le serveur : {ex}") from ex
     m.statut, m.envoye_le, m.message_id, m.redirige_test, m.erreur = "envoye", timezone.now(), e["Message-ID"], p.mode_test, ""
     m.save(update_fields=["statut", "envoye_le", "message_id", "redirige_test", "erreur"])
@@ -256,10 +270,17 @@ def traiter_file(maintenant: datetime | None = None, connexion=None) -> dict:
     res = {"envoyes": 0, "erreurs": 0, "hors_plage": not dans_les_plages(maintenant, p)}
     if res["hors_plage"]:
         return res
+    en_pause = set(BoiteEnvoi.objects.filter(smtp_pause_jusqua__gt=maintenant).values_list("pk", flat=True))
     for m in Message.objects.filter(sens="sortant", statut="programme", prevu_le__lte=maintenant).select_related("boite", "contact")[:200]:
+        if m.boite_id in en_pause:
+            continue  # serveur qui a refusé : on attend la fin de la pause
         try:
             envoyer(m, p, connexion)
             res["envoyes"] += 1
+        except BoiteEnPause as e:
+            log.info("Boîte %s en pause : %s", m.boite_id, e)
+            en_pause.add(m.boite_id)
+            res["erreurs"] += 1
         except EnvoiImpossible as e:
             log.info("Message %s non envoyé : %s", m.pk, e)
             res["erreurs"] += 1

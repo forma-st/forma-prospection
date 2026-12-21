@@ -72,7 +72,7 @@ Dans **Messagerie** :
 1. Ajoutez une **boîte d'envoi** (serveur SMTP, identifiant, mot de passe ; serveur IMAP pour relever les réponses), puis cliquez sur **Tester**.
    - Port et sécurité vont ensemble : **465 avec SSL**, ou **587 avec STARTTLS** (l'outil corrige le port s'ils se contredisent). IMAP : port **993**.
    - L'identifiant est en général l'adresse complète. Avec la double authentification, utilisez un mot de passe d'application.
-   - Si le serveur répond « Intrusion prevention » ou « too many », il bloque votre connexion internet après des essais refusés : la relève se met en pause une heure ; attendez au moins 30 minutes, vérifiez le mot de passe, puis cliquez une seule fois sur **Tester**.
+   - Si le serveur répond « Intrusion prevention » ou « too many », il bloque votre connexion internet après des essais refusés : la relève des réponses et les envois automatiques se mettent en pause une heure (les messages restent dans la file). Attendez au moins 30 à 60 minutes. Vérifiez aussi les autres appareils du bureau (Mail, Outlook, téléphone) : un ancien mot de passe enregistré suffit à prolonger le blocage. Puis cliquez une seule fois sur **Tester**. Si le blocage dure, contactez votre hébergeur de messagerie en citant « Intrusion prevention active ».
 2. Laissez le **mode test** activé et renseignez votre adresse de test : tous les e-mails vous arrivent, avec le vrai destinataire dans l'objet.
 3. Inscrivez quelques prospects dans une **séquence** (depuis leur fiche ou en les cochant dans la liste). Les e-mails préparés apparaissent dans *Messagerie → À valider*.
 4. Quand tout vous convient, décochez le mode test.

@@ -1433,3 +1433,47 @@ class BoiteEnvoiConnexion(TestCase):
 def ssl_erreur():
     import ssl
     return ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER] wrong version number")
+
+
+class EnvoisEnPause(TestCase):
+    """Après un refus du serveur SMTP : un seul essai par passage, boîte en pause, messages gardés en file."""
+
+    def setUp(self):
+        from .models import BoiteEnvoi, Message, Parametres
+        p = Parametres.get()
+        p.mode_test = False
+        p.save()
+        self.b = BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", smtp_hote="smtp.formast.example", smtp_port=465, smtp_securite="ssl")
+        self.c = vexin()
+        avant = timezone.now() - timedelta(minutes=5)
+        self.msgs = [Message.objects.create(compte=self.c, boite=self.b, destinataire=f"p{i}@client.example", objet="x", corps="y",
+                                            statut="programme", prevu_le=avant) for i in range(5)]
+
+    def test_un_seul_essai_puis_pause(self):
+        from unittest import mock
+        from .services import messagerie
+        refus = Exception("(421, b'4.7.1 Intrusion prevention active for [192.0.2.1][L]')")
+        with mock.patch.object(messagerie, "_smtp", side_effect=refus) as smtp, mock.patch.object(messagerie, "dans_les_plages", return_value=True):
+            messagerie.traiter_file()
+            self.assertEqual(smtp.call_count, 1)  # pas de rafale de connexions refusées
+            messagerie.traiter_file()  # pendant la pause : aucune tentative
+            self.assertEqual(smtp.call_count, 1)
+        self.b.refresh_from_db()
+        self.assertIsNotNone(self.b.smtp_pause_jusqua)
+        self.assertIn("envois automatiques sont en pause", self.b.derniere_erreur)
+        self.assertNotIn("relève", self.b.derniere_erreur)
+        self.assertEqual({m.statut for m in type(self.msgs[0]).objects.filter(pk__in=[m.pk for m in self.msgs])}, {"programme"})
+
+    def test_erreur_ordinaire_sans_pause(self):
+        from unittest import mock
+        from .services import messagerie
+        with mock.patch.object(messagerie, "_smtp", side_effect=TimeoutError("timed out")), mock.patch.object(messagerie, "dans_les_plages", return_value=True):
+            messagerie.traiter_file()
+        self.b.refresh_from_db()
+        self.assertIsNone(self.b.smtp_pause_jusqua)
+
+    def test_ecran_affiche_la_pause(self):
+        self.b.smtp_pause_jusqua = timezone.now() + timedelta(hours=1)
+        self.b.save()
+        self.client.force_login(User.objects.create_user("julie", password="x", is_staff=True, is_superuser=True))
+        self.assertContains(self.client.get("/prospection/messagerie/"), "Envois en pause jusqu")
