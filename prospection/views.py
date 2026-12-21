@@ -181,7 +181,9 @@ def compte(request, pk):
             erreur_ia = f"{e} Texte proposé par le modèle intégré."
         except Exception as e:  # IA indisponible : on garde le modèle intégré
             erreur_ia = f"L'IA n'a pas répondu ({e.__class__.__name__}). Texte proposé par le modèle intégré."
-    message = message or redaction.generer(c, contact, canal, ton, consigne)
+    message = dict(message or redaction.generer(c, contact, canal, ton, consigne))
+    from .services import messagerie
+    message["texte"] = messagerie.finaliser_signature(message["texte"], messagerie.boite_par_defaut(request.user), request.user)
     controle = qualite.controler(message["texte"], canal, c)
     ids = [x.pk for x in _filtrer(request)[0]] if request.GET.get("liste") else list(Compte.objects.exclude(statut__in=["Écarté", "Opposé"]).order_by("-score", "nom").values_list("pk", flat=True))
     i = ids.index(c.pk) if c.pk in ids else -1

@@ -1631,3 +1631,43 @@ class EnvoiParMailMac(TestCase):
 
 def subprocess_result(code, err):
     return SimpleNamespace(returncode=code, stdout="", stderr=err)
+
+
+class SignatureFinale(TestCase):
+    """Aucun [Prénom Nom] ni [Téléphone] ne part chez un prospect."""
+    BLOC = "Bonjour,\n\nBien cordialement,\n\n[Prénom Nom]\nFORMA'ST – Formation santé et sécurité au travail\n[Téléphone]\n\nMention RGPD."
+
+    def test_signature_de_la_boite(self):
+        b = BoiteEnvoi(adresse="m@formast.example", signature="Matthieu Landon\nResponsable pédagogique\n01 02 03 04 05")
+        t = messagerie.finaliser_signature(self.BLOC, b)
+        self.assertIn("Matthieu Landon\nResponsable pédagogique\n01 02 03 04 05\n\nMention RGPD.", t)
+        self.assertNotIn("[", t)
+
+    def test_sans_signature_nom_de_l_utilisateur_et_telephone_retire(self):
+        u = User.objects.create_user("matthieu", first_name="Matthieu", last_name="Landon")
+        b = BoiteEnvoi(adresse="m@formast.example", utilisateur=u)
+        t = messagerie.finaliser_signature(self.BLOC, b)
+        self.assertIn("Matthieu Landon\nFORMA'ST – Formation santé et sécurité au travail\n\nMention RGPD.", t)
+        self.assertNotIn("[", t)
+
+    def test_sans_nom_les_lignes_sont_retirees(self):
+        t = messagerie.finaliser_signature(self.BLOC, None)
+        self.assertNotIn("[", t)
+        self.assertIn("Bien cordialement,\n\nFORMA'ST", t)
+
+    def test_envoi_par_mail_sans_crochets(self):
+        p = Parametres.get()
+        p.mode_test = False
+        p.save()
+        u = User.objects.create_user("matthieu", first_name="Matthieu", last_name="Landon")
+        BoiteEnvoi.objects.create(nom="M", adresse="m@formast.example", mode="mail_mac", utilisateur=u)
+        m = Message.objects.create(compte=vexin(), destinataire="c@vexin.example", objet="o", corps=self.BLOC, statut="programme",
+                                   prevu_le=timezone.now() - timedelta(minutes=1))
+        with mock.patch.object(mail_mac, "_osascript", return_value="") as osa:
+            messagerie.envoyer(m)
+        corps = osa.call_args.args[2]
+        self.assertIn("Matthieu Landon", corps)
+        self.assertNotIn("[", corps)
+        m.refresh_from_db()
+        self.assertNotIn("[Prénom Nom]", m.corps)  # l'historique garde le texte réellement envoyé
+        self.assertNotIn("[Téléphone]", messagerie.lien_mailto(m))

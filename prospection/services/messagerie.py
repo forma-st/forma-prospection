@@ -76,6 +76,21 @@ def appliquer_signature(texte: str, boite: BoiteEnvoi | None) -> str:
     return texte
 
 
+ESPACES_RESERVES = re.compile(r"^[ \t]*\[(?:Prénom Nom|Téléphone)\][ \t]*\n?", re.M)
+
+
+def finaliser_signature(texte: str, boite: BoiteEnvoi | None, utilisateur=None) -> str:
+    """Juste avant l'envoi : plus aucun [Prénom Nom] ni [Téléphone] ne doit partir.
+    Signature de la boîte si elle existe ; sinon nom de l'utilisateur (ou nom affiché de la boîte), et ligne du téléphone retirée."""
+    texte = appliquer_signature(texte, boite)
+    if "[Prénom Nom]" in texte:
+        u = (boite.utilisateur if boite and boite.utilisateur_id else None) or utilisateur
+        nom = (u.get_full_name().strip() if u else "") or (boite.nom_affiche.split(" – ")[0].strip() if boite and boite.nom_affiche else "")
+        if nom:
+            texte = texte.replace("[Prénom Nom]", nom)
+    return ESPACES_RESERVES.sub("", texte).replace("[Téléphone]", "").rstrip() + "\n"
+
+
 def boite_par_defaut(utilisateur=None) -> BoiteEnvoi | None:
     qs = BoiteEnvoi.objects.filter(actif=True)
     return (qs.filter(utilisateur=utilisateur).first() if utilisateur else None) or qs.first()
@@ -129,6 +144,7 @@ def _construire(m: Message, p: Parametres) -> tuple[EmailMessage, str]:
     if m.en_reponse_a:
         e["In-Reply-To"] = m.en_reponse_a
         e["References"] = m.en_reponse_a
+    m.corps = finaliser_signature(m.corps, b, m.valide_par)
     e.set_content(etiqueter_liens(m.corps, m))
     return e, vers
 
@@ -272,7 +288,7 @@ def envoyer(m: Message, p: Parametres | None = None, connexion=None) -> Message:
         BoiteEnvoi.objects.filter(pk=m.boite_id).update(derniere_erreur=explication[:500])
         raise EnvoiImpossible(f"Envoi refusé par le serveur : {ex}") from ex
     m.statut, m.envoye_le, m.message_id, m.redirige_test, m.erreur = "envoye", timezone.now(), e["Message-ID"], p.mode_test, ""
-    m.save(update_fields=["statut", "envoye_le", "message_id", "redirige_test", "erreur"])
+    m.save(update_fields=["statut", "envoye_le", "message_id", "redirige_test", "erreur", "corps"])
     if m.compte_id:
         Activite.objects.create(compte_id=m.compte_id, contact=m.contact, type="email",
                                 texte=f"E-mail envoyé{' (mode test)' if p.mode_test else ''} : {m.objet}")
@@ -312,7 +328,8 @@ def lien_mailto(m: Message) -> str:
     from urllib.parse import quote
     if not m.destinataire or est_oppose(m.destinataire) or (m.contact and m.contact.oppose):
         return ""
-    return f"mailto:{quote(m.destinataire, safe='@')}?subject={quote(m.objet)}&body={quote(etiqueter_liens(m.corps, m))}"
+    corps = finaliser_signature(m.corps, m.boite or boite_par_defaut(m.valide_par), m.valide_par)
+    return f"mailto:{quote(m.destinataire, safe='@')}?subject={quote(m.objet)}&body={quote(etiqueter_liens(corps, m))}"
 
 
 def noter_envoi_manuel(m: Message, utilisateur=None) -> Message:
