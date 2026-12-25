@@ -18,6 +18,8 @@ class Affaire(models.Model):
                                     help_text="Qui suit l'affaire. Vide = à attribuer.")
     apporteur = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="affaires_apportees",
                                   verbose_name="Apportée par", help_text="Qui a repéré l'opportunité : administratif, formateur sur le terrain, commercial…")
+    origine = models.CharField("Origine", max_length=20, choices=regles.ORIGINES, default="signalement",
+                               help_text="D'où vient l'opportunité : demande entrante (site, appel, LinkedIn, publicité…) ou repérée par l'équipe.")
     prochaine_tache = models.ForeignKey("prospection.Tache", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     devis_numero = models.CharField("N° de devis", max_length=40, blank=True)
     devis_date = models.DateField("Devis envoyé le", null=True, blank=True)

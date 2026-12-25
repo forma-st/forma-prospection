@@ -577,3 +577,50 @@ class ComposantsTremorTests(Base):
         self.assertContains(r, "Meilleurs clients")
         self.assertContains(r, reverse("prospection:compte", args=[c.pk]))
         self.assertContains(r, "Saisir le budget")  # objectif sans budget
+
+
+from .services import demandes as demandes_service  # noqa: E402
+
+
+class DemandesEntrantes(Base):
+    def test_demande_entrante_rappel_le_jour_meme(self):
+        r = self.client.post("/suivi/signaler/", {"etablissement": "Crèche Les Petits Pas", "ville": "Pontoise", "origine": "site",
+                                                  "demande": "Formation évacuation pour 12 personnes", "contact": "Mme Leroy, 01 30 00 00 00"}, follow=True)
+        self.assertContains(r, "Rappeler Crèche Les Petits Pas")
+        a = Affaire.objects.get()
+        self.assertEqual((a.origine, a.compte.source), ("site", "Demande entrante : Formulaire du site"))
+        t = a.prochaine_tache
+        self.assertEqual((t.echeance, t.origine), (timezone.localdate(), "Demande entrante"))
+        self.assertIn("formulaire du site", t.titre)
+
+    def test_origine_inconnue_ramenee_au_signalement(self):
+        a = affaires.signaler("Foyer Les Aulnes", "SST", self.s, origine="pirate")
+        self.assertEqual(a.origine, "signalement")
+
+    def test_delai_de_premier_contact_et_page(self):
+        a = affaires.signaler("Crèche Les Petits Pas", "Évacuation", self.m, origine="linkedin")
+        b = affaires.signaler("Hôtel du Parc", "Incendie", self.m, origine="appel")
+        Affaire.objects.filter(pk=a.pk).update(cree_le=timezone.now() - timedelta(hours=3))
+        Affaire.objects.filter(pk=b.pk).update(cree_le=timezone.now() - timedelta(minutes=50))
+        b.refresh_from_db()
+        Activite.objects.create(compte=b.compte, type="appel", texte="Rappelé", utilisateur=self.m)
+        rec = {d.affaire.compte.nom: d for d in demandes_service.recentes()}
+        self.assertEqual(rec["Crèche Les Petits Pas"].etat, "attente")
+        self.assertEqual(rec["Hôtel du Parc"].etat, "ok")
+        self.assertEqual(demandes_service.recentes()[0].affaire.pk, a.pk)  # pas encore rappelée : en tête
+        page = self.client.get(reverse("suivi:demandes"))
+        self.assertContains(page, "1 demande attend un rappel")
+        self.assertContains(page, "attend depuis 3 h")
+        self.assertContains(page, "LinkedIn (post ou message)")
+
+    def test_resultats_par_origine(self):
+        a = affaires.signaler("Crèche Les Petits Pas", "Évacuation", self.m, origine="site")
+        affaires.signaler("Foyer Les Aulnes", "SST", self.m, origine="site")
+        Affaire.objects.filter(pk=a.pk).update(etape="gagnee", montant=1800)
+        ligne = next(x for x in demandes_service.par_origine() if x["cle"] == "site")
+        self.assertEqual((ligne["demandes"], ligne["gagnees"], ligne["ca"], ligne["taux"]), (2, 1, 1800.0, 50))
+
+    def test_page_vide(self):
+        page = self.client.get(reverse("suivi:demandes"))
+        self.assertContains(page, "Aucune demande entrante sur 30 jours")
+        self.assertContains(self.client.get("/suivi/signaler/"), "D'où vient la demande ?")

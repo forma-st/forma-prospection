@@ -734,3 +734,6 @@ tbody tr{transition:background .12s} tbody tr:hover td{background:color-mix(in s
 .ty.appel{margin:0;padding:1px 7px;border-bottom:0} /* .appel sert aussi aux lignes de la liste d appels */
 .post-ia{min-width:0} .post-ia .f{min-width:0} .post-ia select,.post-ia input{max-width:100%;min-width:0;width:100%}
 .confirm code{overflow-wrap:anywhere}
+/* Demandes entrantes */
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums} .nowrap{white-space:nowrap}
+.demandes-attente .list{margin-top:8px}

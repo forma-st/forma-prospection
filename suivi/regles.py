@@ -18,6 +18,24 @@ LIBELLES = {k: lib for k, lib, _, _ in ETAPES}
 PROBABILITES = {k: p for k, _, p, _ in ETAPES}
 ETAPE_CHOICES = [(k, lib) for k, lib, _, _ in ETAPES]
 
+# D'où vient une opportunité. « signalement » : repérée par l'équipe ; les autres sont des demandes entrantes,
+# à rappeler le jour même.
+ORIGINES = [
+    ("signalement", "Repérée par l'équipe"),
+    ("site", "Formulaire du site"),
+    ("appel", "Appel entrant"),
+    ("email", "E-mail entrant"),
+    ("linkedin", "LinkedIn (post ou message)"),
+    ("publicite", "Publicité en ligne"),
+    ("recommandation", "Recommandation d'un client"),
+    ("partenaire", "Partenaire prescripteur"),
+    ("salon", "Salon, événement"),
+    ("autre", "Autre"),
+]
+LIBELLES_ORIGINES = dict(ORIGINES)
+ENTRANTES = [k for k, _ in ORIGINES if k != "signalement"]
+RAPPEL_RAPIDE_HEURES = 2  # objectif : rappeler une demande entrante dans les deux heures
+
 MOTIFS_PERTE = [
     ("prix", "Prix"),
     ("concurrent", "Concurrent retenu"),

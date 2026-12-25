@@ -8,6 +8,7 @@
     <span class="aide">Fiches en RDV fixé, en contact, ayant répondu ou clientes. Pour une autre, ouvrez sa fiche et créez l'affaire depuis là.</span></label>{% endif %}
   <div class="champs">
     <label class="f grand">Ce qui est vendu<input type="text" name="intitule" required maxlength="200" value="{{ post.intitule }}" placeholder="SST initial, 2 groupes"></label>
+    <label class="f">Origine<select name="origine">{% for k, l in origines %}<option value="{{ k }}" {% if post.origine == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     <label class="f">Montant HT estimé (€)<input type="text" inputmode="decimal" name="montant" value="{{ post.montant }}" placeholder="3 600"></label>
     <label class="f">Signature prévue<input type="date" name="signature" value="{{ post.signature }}"></label>
   </div>

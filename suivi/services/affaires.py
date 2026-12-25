@@ -135,20 +135,30 @@ def trouver_compte(nom_etablissement: str) -> Compte | None:
     return Compte.objects.filter(nom__iexact=n).first() or Compte.objects.filter(nom_normalise=cle).first()
 
 
-def signaler(nom_etablissement: str, demande: str, utilisateur, ville: str = "", qui_contacter: str = "") -> Affaire:
-    """Opportunité repérée par n'importe qui (administratif, formateur sur le terrain…) : affaire « Qualifiée » à attribuer,
-    avec une action de qualification visible par toute l'équipe dans Ma journée."""
+def signaler(nom_etablissement: str, demande: str, utilisateur, ville: str = "", qui_contacter: str = "", origine: str = "signalement") -> Affaire:
+    """Opportunité repérée par n'importe qui (administratif, formateur sur le terrain…) ou demande entrante (site, appel,
+    LinkedIn, publicité…) : affaire « Qualifiée » à attribuer, avec une action visible par toute l'équipe dans Ma journée.
+    Une demande entrante se rappelle le jour même : c'est là qu'elle a le plus de valeur."""
+    origine = origine if origine in regles.LIBELLES_ORIGINES else "signalement"
+    entrante = origine != "signalement"
+    libelle = regles.LIBELLES_ORIGINES[origine]
     c = trouver_compte(nom_etablissement)
     if not c:
         c = Compte.objects.create(nom=nom_etablissement.strip()[:255], ville=ville.strip()[:120], statut="À contacter",
-                                  source=f"Signalé par {nom(utilisateur)}")
-        Activite.objects.create(compte=c, type="systeme", texte=f"Fiche créée par un signalement de {nom(utilisateur)}.", utilisateur=utilisateur)
+                                  source=f"Demande entrante : {libelle}" if entrante else f"Signalé par {nom(utilisateur)}")
+        Activite.objects.create(compte=c, type="systeme", utilisateur=utilisateur,
+                                texte=f"Fiche créée par {'une demande entrante (' + libelle + ')' if entrante else 'un signalement de ' + nom(utilisateur)}.")
         recalculer(c)
-    a = Affaire.objects.create(compte=c, intitule=demande.strip()[:200] or "Besoin à préciser", apporteur=utilisateur)
+    a = Affaire.objects.create(compte=c, intitule=demande.strip()[:200] or "Besoin à préciser", apporteur=utilisateur, origine=origine)
+    entete = f"Demande entrante ({libelle}), notée par {nom(utilisateur)}" if entrante else f"Opportunité signalée par {nom(utilisateur)}"
     Activite.objects.create(compte=c, type="note", utilisateur=utilisateur,
-                            texte=f"Opportunité signalée par {nom(utilisateur)} : {demande.strip()}" + (f"\nÀ contacter : {qui_contacter.strip()}" if qui_contacter.strip() else ""))
-    t = Tache.objects.create(compte=c, type="appel", titre=f"Qualifier l'opportunité signalée par {nom(utilisateur)}",
-                             echeance=jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], origine="Signalement")
+                            texte=f"{entete} : {demande.strip()}" + (f"\nÀ contacter : {qui_contacter.strip()}" if qui_contacter.strip() else ""))
+    if entrante:
+        t = Tache.objects.create(compte=c, type="appel", titre=f"Rappeler {c.nom} : demande entrante ({libelle.lower()})",
+                                 echeance=timezone.localdate(), origine="Demande entrante")
+    else:
+        t = Tache.objects.create(compte=c, type="appel", titre=f"Qualifier l'opportunité signalée par {nom(utilisateur)}",
+                                 echeance=jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], origine="Signalement")
     a.prochaine_tache = t
     a.save(update_fields=["prochaine_tache"])
     return a

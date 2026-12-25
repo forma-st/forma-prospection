@@ -17,7 +17,7 @@ from prospection.views import _ctx, _retour_sur
 
 from . import regles, vente
 from .models import Affaire, Budget, ChargeFixe, Facture, ImportFactures, ReglagesSuivi, Solde
-from .services import activite, affaires, factures, impayes, objections, tableau_bord
+from .services import activite, affaires, demandes as demandes_service, factures, impayes, objections, tableau_bord
 from .services import chiffres as chiffres_service
 from .services import pilotage as pilotage_service
 
@@ -53,12 +53,15 @@ def nouvelle(request):
             a = affaires.creer(compte, request.POST.get("intitule", ""), request.user, request.POST.get("montant"),
                                _date(request.POST.get("signature", "")), request.POST["action_titre"],
                                _date(request.POST.get("action_le", "")), request.POST.get("action_type", "appel"))
+            if request.POST.get("origine") in regles.LIBELLES_ORIGINES:
+                a.origine = request.POST["origine"]
+                a.save(update_fields=["origine"])
             messages.success(request, "Affaire créée. Sa prochaine action apparaît dans Ma journée.")
             return redirect("suivi:affaire", pk=a.pk)
     candidats = None if compte else Compte.objects.filter(statut__in=["RDV fixé", "A répondu", "En contact", "Client"]).order_by("nom")[:300]
     return render(request, "suivi/nouvelle.html", _ctx(
         request, compte=compte, candidats=candidats, post=request.POST,
-        demain=timezone.localdate() + timedelta(days=1), types=Tache.TYPES,
+        demain=timezone.localdate() + timedelta(days=1), types=Tache.TYPES, origines=regles.ORIGINES,
     ))
 
 
@@ -70,12 +73,32 @@ def signaler(request):
         if not nom or not demande:
             messages.error(request, "Indiquez l'établissement et ce qui est demandé.")
         else:
-            a = affaires.signaler(nom, demande, request.user, request.POST.get("ville", ""), request.POST.get("contact", ""))
-            messages.success(request, f"Merci, c'est transmis : « {a.compte.nom} » est dans les affaires à attribuer.")
+            a = affaires.signaler(nom, demande, request.user, request.POST.get("ville", ""), request.POST.get("contact", ""),
+                                  request.POST.get("origine", "signalement"))
+            if a.origine != "signalement":
+                messages.success(request, f"Demande notée : « Rappeler {a.compte.nom} » est dans Ma journée, pour aujourd'hui. "
+                                          f"Objectif : rappeler dans les {regles.RAPPEL_RAPIDE_HEURES} heures.")
+            else:
+                messages.success(request, f"Merci, c'est transmis : « {a.compte.nom} » est dans les affaires à attribuer.")
             return redirect("suivi:signaler")
     return render(request, "suivi/signaler.html", _ctx(
         request, post=request.POST, noms=Compte.objects.exclude(statut="Opposé").order_by("nom").values_list("nom", flat=True)[:2000],
         mes=Affaire.objects.filter(apporteur=request.user).select_related("compte").order_by("-cree_le")[:8],
+        origines=regles.ORIGINES,
+    ))
+
+
+@login_required
+def demandes(request):
+    """Demandes entrantes : qui attend un rappel, en combien de temps on rappelle, et ce que rapporte chaque origine."""
+    try:
+        jours = max(30, min(int(request.GET.get("jours") or 90), 365))
+    except ValueError:
+        jours = 90
+    recentes = demandes_service.recentes(30)
+    return render(request, "suivi/demandes.html", _ctx(
+        request, recentes=recentes, attente=[d for d in recentes if d.etat == "attente"], lignes=demandes_service.par_origine(jours),
+        jours=jours, periodes=[30, 90, 180, 365], objectif=regles.RAPPEL_RAPIDE_HEURES,
     ))
 
 
