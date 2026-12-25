@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 
 from . import regles
 from .models import (Activite, BoiteEnvoi, Compte, Contact, EtapeSequence, Inscription, Message, Parametres, Sequence, Tache)
-from .services import messagerie, qualite, sequences as svc_seq
+from .services import messagerie, modeles_sequences as modeles, qualite, sequences as svc_seq
 from .services.reponses import appliquer as appliquer_reponse
 from .views import _ctx, _retour_sur
 
@@ -34,6 +34,27 @@ def _staff(request):
 def sequences(request):
     if request.method == "POST":
         _staff(request)
+        cle = request.POST.get("modele", "")
+        if cle in modeles.PAR_CLE:
+            s = modeles.creer_depuis_modele(cle)
+            messages.success(request, f"Séquence « {s.nom} » créée à partir du modèle. Relisez et adaptez les textes, puis inscrivez des prospects.")
+            return redirect("prospection:sequence", pk=s.pk)
+        if request.POST.get("action") == "ia":
+            cible = request.POST.get("cible", "").strip()
+            if not cible:
+                messages.error(request, "Indiquez la cible de la séquence (ex. crèches, écoles privées, campings).")
+                return redirect("prospection:sequences")
+            from .services.redaction import ia_disponible
+            if not ia_disponible():
+                messages.error(request, "L'IA n'est pas configurée (clé ANTHROPIC_API_KEY absente du fichier .env).")
+                return redirect("prospection:sequences")
+            try:
+                s = modeles.generer_ia(cible, request.POST.get("angle", "").strip(), request.POST.get("nb_emails") or 3, utilisateur=request.user)
+            except Exception as e:  # budget atteint, API indisponible : on le dit, sans erreur 500
+                messages.error(request, f"La séquence n'a pas pu être rédigée : {e}")
+                return redirect("prospection:sequences")
+            messages.success(request, f"Séquence « {s.nom} » rédigée par l'IA. Chaque e-mail sera validé avant envoi : relisez les textes et complétez les [À COMPLÉTER].")
+            return redirect("prospection:sequence", pk=s.pk)
         nom = request.POST.get("nom", "").strip()
         if nom:
             s = Sequence.objects.create(nom=nom, mode_validation="premier")
@@ -48,7 +69,11 @@ def sequences(request):
         env = Message.objects.filter(inscription__sequence=s, sens="sortant", statut="envoye").count()
         rep = Message.objects.filter(sens="entrant", contact__inscriptions__sequence=s).exclude(classe__in=["absence", "rebond"]).values("contact").distinct().count()
         stats[s.pk] = {"envoyes": env, "reponses": rep, "taux": round(rep / s.nb_total * 100) if s.nb_total else 0}
-    return render(request, "prospection/sequences.html", _ctx(request, liste=liste, stats=stats))
+    from .services.redaction import ia_disponible
+    existants = set(Sequence.objects.values_list("nom", flat=True))
+    bibliotheque = [{"cle": cle, "nom": nom, "description": desc, "etapes": [EtapeSequence(type=t) for t, *_ in etapes],
+                     "deja": nom in existants} for cle, nom, desc, _, etapes in modeles.MODELES]
+    return render(request, "prospection/sequences.html", _ctx(request, liste=liste, stats=stats, bibliotheque=bibliotheque, ia=ia_disponible()))
 
 
 @login_required
@@ -68,13 +93,27 @@ def sequence(request, pk):
             EtapeSequence.objects.create(sequence=s, ordre=(dernier.ordre + 1) if dernier else 1, type=request.POST.get("type", "email"),
                                          delai_jours=int(request.POST.get("delai_jours") or 3), canal_redaction="relance" if dernier else "email",
                                          intitule=request.POST.get("intitule", ""))
+        elif a == "dupliquer":
+            copie = modeles.dupliquer(s)
+            messages.success(request, f"Copie créée : « {copie.nom} ».")
+            return redirect("prospection:sequence", pk=copie.pk)
         elif a == "etape":
             e = get_object_or_404(EtapeSequence, pk=request.POST.get("etape_id"), sequence=s)
+            inconnues = modeles.variables_inconnues(request.POST.get("objet", ""), request.POST.get("corps", ""))
+            if inconnues:
+                messages.error(request, "Étape non enregistrée : variable inconnue (" + ", ".join(inconnues) + "). "
+                               "Utilisez les boutons de variables, ou retirez les accolades.")
+                return redirect(reverse("prospection:sequence", args=[s.pk]) + f"#etape-{e.pk}")
             for champ in ("type", "canal_redaction", "objet", "corps", "intitule"):
                 if champ in request.POST:
-                    setattr(e, champ, request.POST[champ])
-            e.delai_jours = int(request.POST.get("delai_jours") or 0)
+                    setattr(e, champ, request.POST[champ].replace("\r\n", "\n"))
+            try:
+                e.delai_jours = max(0, int(request.POST.get("delai_jours") or 0))
+            except ValueError:
+                pass
             e.save()
+            messages.success(request, f"Étape {e.ordre} enregistrée.")
+            return redirect(reverse("prospection:sequence", args=[s.pk]) + f"#etape-{e.pk}")
         elif a == "supprimer":
             s.etapes.filter(pk=request.POST.get("etape_id")).delete()
             for i, e in enumerate(s.etapes.order_by("ordre"), start=1):
@@ -94,8 +133,15 @@ def sequence(request, pk):
     etapes, res = list(s.etapes.order_by("ordre")), par_etape(s)
     for e in etapes:
         e.res = res.get(e.pk)
+    choix = modeles.comptes_apercu(s)
+    compte_apercu, rendus = None, []
+    if request.GET.get("apercu"):
+        compte_apercu = Compte.objects.filter(pk=request.GET.get("apercu")).first()
+        if compte_apercu:
+            rendus = modeles.apercu(s, compte_apercu, request.user)
     return render(request, "prospection/sequence.html", _ctx(
-        request, s=s, etapes=etapes, inscriptions=inscriptions, types=EtapeSequence.TYPES, modes=Sequence.MODES))
+        request, s=s, etapes=etapes, inscriptions=inscriptions, types=EtapeSequence.TYPES, modes=Sequence.MODES,
+        variables=modeles.VARIABLES, choix_apercu=choix, compte_apercu=compte_apercu, rendus=rendus))
 
 
 @login_required

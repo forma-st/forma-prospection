@@ -722,3 +722,13 @@ tbody tr{transition:background .12s} tbody tr:hover td{background:color-mix(in s
 .treso .sem.neg i{background:var(--bad)}
 .connexion{padding:28px} .connexion .brand{padding:0 0 6px} .connexion h1{font-size:20px}
 .connexion input{width:100%} .connexion-ok{justify-content:center;min-height:38px;margin-top:4px}
+
+/* Séquences : modèles, éditeur, aperçu */
+.modeles .modele{display:grid;gap:6px;align-content:start;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.modeles .modele .btn{justify-self:start;margin-top:4px}
+.vars{display:flex;flex-wrap:wrap;gap:6px;align-items:center} .vars .chip{cursor:pointer;font-family:inherit;color:var(--fg)} .vars .chip:hover{border-color:var(--accent,var(--info))}
+.editeur textarea{font-family:inherit;line-height:1.5}
+.apercu-mail{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:4px}
+.apercu-mail pre{white-space:pre-wrap;font-family:inherit;margin:4px 0 0;padding:12px;border-radius:8px;background:var(--surface-2);line-height:1.5}
+.modeles .types{display:flex;flex-wrap:wrap;gap:4px}
+.ty.appel{margin:0;padding:1px 7px;border-bottom:0} /* .appel sert aussi aux lignes de la liste d appels */

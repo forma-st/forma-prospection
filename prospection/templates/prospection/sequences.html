@@ -10,5 +10,22 @@
 <td class="small">{{ s.get_mode_validation_display }}</td><td>{{ s.nb_actives }}</td><td>{{ s.nb_total }}</td><td>{{ st.envoyes }}</td><td>{{ st.taux }} %</td></tr>{% endwith %}
 {% empty %}<tr><td colspan="7" class="muted">Aucune séquence.</td></tr>{% endfor %}
 </tbody></table></div>
+{% if user.is_staff %}
+<div class="card" id="modeles"><h2>Partir d'un modèle</h2>
+  <p class="small muted" style="margin-top:0">Chaque modèle crée une séquence complète, que vous modifiez ensuite librement. Les textes ne citent que vos formations et vos formateurs : relisez-les avant le premier envoi.</p>
+  <div class="grid g3 modeles">{% for m in bibliotheque %}<form method="post" class="modele">{% csrf_token %}<input type="hidden" name="modele" value="{{ m.cle }}">
+    <div><b>{{ m.nom }}</b>{% if m.deja %} <span class="chip ok">déjà créée</span>{% endif %}</div>
+    <div class="small muted">{{ m.description }}</div>
+    <div class="small types">{% for e in m.etapes %}<span class="ty {{ e.type }}">{{ e.get_type_display }}</span> {% endfor %}</div>
+    <button class="btn sm {% if m.deja %}ghost{% else %}sec{% endif %}">{% if m.deja %}Créer une autre copie{% else %}Créer cette séquence{% endif %}</button></form>{% endfor %}</div>
+</div>
+<form method="post" class="card grid" style="gap:8px">{% csrf_token %}<input type="hidden" name="action" value="ia"><h2>Faire rédiger une séquence par l'IA</h2>
+  <p class="small muted" style="margin:0">Pour une cible sans modèle : écoles privées, campings, salles de sport… L'IA part de votre profil FORMA'ST, n'invente rien et marque [À COMPLÉTER] ce qui manque. Chaque e-mail sera validé avant envoi.</p>
+  <div class="row"><label class="f" style="flex:2">Cible<input type="text" name="cible" placeholder="ex. crèches associatives d'Île-de-France" required {% if not ia %}disabled{% endif %}></label>
+  <label class="f" style="flex:2">Angle ou consigne (facultatif)<input type="text" name="angle" placeholder="ex. insister sur l'équipe du soir" {% if not ia %}disabled{% endif %}></label>
+  <label class="f">E-mails<select name="nb_emails" {% if not ia %}disabled{% endif %}><option>2</option><option selected>3</option><option>4</option></select></label></div>
+  {% if ia %}<button class="btn sm" style="justify-self:start">Rédiger la séquence</button>{% else %}<p class="small" style="margin:0;color:var(--warn)">L'IA n'est pas configurée : ajoutez la clé ANTHROPIC_API_KEY dans le fichier .env. Les modèles ci-dessus restent disponibles.</p>{% endif %}
+</form>
+{% endif %}
 <p class="small muted">Pour inscrire des prospects : depuis leur fiche, ou en les cochant dans la liste des prospects.</p>
 {% endblock %}

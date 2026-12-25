@@ -1874,3 +1874,95 @@ class DemandesRecommandation(TestCase):
         HistoriqueFormation.objects.create(compte=c, nom_client=c.nom, prestation="sst", date_session=aujourd_hui - timedelta(days=1))
         HistoriqueFormation.objects.create(compte=c, nom_client=c.nom, prestation="sst", date_session=aujourd_hui - timedelta(days=60))
         self.assertEqual(recommandations.creer_demandes(aujourd_hui), 0)
+
+
+from django.urls import reverse  # noqa: E402
+
+from .services import modeles_sequences  # noqa: E402
+
+
+class BibliothequeSequences(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        self.u = User.objects.create_user("chef", password="x", is_staff=True)
+        self.client.force_login(self.u)
+
+    def test_modeles_valides(self):
+        for cle, nom, _, mode, etapes in modeles_sequences.MODELES:
+            for type_, _, _, objet, corps, intitule in etapes:
+                self.assertEqual(modeles_sequences.variables_inconnues(objet, corps), [], f"{cle} : variable inconnue")
+                if type_ == "email":
+                    self.assertTrue(corps.startswith("{salutation}") and corps.endswith("{signature}"), cle)
+                else:
+                    self.assertTrue(intitule, cle)
+
+    def test_creer_depuis_un_modele_puis_copie(self):
+        r = self.client.post(reverse("prospection:sequences"), {"modele": "petite_enfance"})
+        s = Sequence.objects.get(nom="Crèches et petite enfance")
+        self.assertRedirects(r, reverse("prospection:sequence", args=[s.pk]))
+        self.assertEqual(s.etapes.count(), 4)
+        self.client.post(reverse("prospection:sequences"), {"modele": "petite_enfance"})
+        self.assertTrue(Sequence.objects.filter(nom="Crèches et petite enfance (2)").exists())
+        page = self.client.get(reverse("prospection:sequences"))
+        self.assertContains(page, "Partir d'un modèle")
+        self.assertContains(page, "déjà créée")
+
+    def test_dupliquer(self):
+        s = modeles_sequences.creer_depuis_modele("btp")
+        self.client.post(reverse("prospection:sequence", args=[s.pk]), {"action": "dupliquer"})
+        copie = Sequence.objects.get(nom="BTP (copie)")
+        self.assertEqual([e.corps for e in copie.etapes.all()], [e.corps for e in s.etapes.all()])
+
+    def test_modifier_le_message_et_refuser_une_variable_inconnue(self):
+        s = modeles_sequences.creer_depuis_modele("btp")
+        e = s.etapes.first()
+        url = reverse("prospection:sequence", args=[s.pk])
+        self.client.post(url, {"action": "etape", "etape_id": e.pk, "type": "email", "delai_jours": "0", "canal_redaction": "email",
+                               "objet": "Bonjour {entreprise}", "corps": "{salutation}\r\n\r\nTexte {societe}\r\n{signature}", "intitule": ""})
+        e.refresh_from_db()
+        self.assertNotIn("{societe}", e.corps)  # refusé
+        self.client.post(url, {"action": "etape", "etape_id": e.pk, "type": "email", "delai_jours": "0", "canal_redaction": "email",
+                               "objet": "Sécurité de {entreprise}", "corps": "{salutation}\r\n\r\nNouveau texte.\r\n{signature}", "intitule": ""})
+        e.refresh_from_db()
+        self.assertEqual(e.corps, "{salutation}\n\nNouveau texte.\n{signature}")
+        page = self.client.get(url)
+        self.assertContains(page, 'data-var="entreprise"')
+        self.assertContains(page, "Nouveau texte.")
+
+    def test_apercu_avec_un_vrai_prospect(self):
+        c = vexin()
+        k = c.contacts.first() or Contact.objects.create(compte=c, nom="Martin", prenom="Julie", email="julie@vexin.example", role="decideur")
+        if not k.email:
+            k.email = "julie@vexin.example"
+            k.save()
+        s = modeles_sequences.creer_depuis_modele("logistique")
+        page = self.client.get(reverse("prospection:sequence", args=[s.pk]), {"apercu": c.pk})
+        self.assertContains(page, "Aperçu des e-mails")
+        self.assertContains(page, c.nom)
+        texte = page.content.decode()
+        self.assertNotIn("{salutation}", texte.split('id="apercu"')[1])
+        self.assertNotIn("[Prénom Nom]", texte.split('id="apercu"')[1])
+        self.assertIn("ne plus recevoir", texte.split('id="apercu"')[1])
+
+    def test_generer_avec_ia(self):
+        faux = mock.Mock()
+        sortie = modeles_sequences.SequenceIA(nom="Écoles privées", description="Écoles sous contrat", etapes=[
+            modeles_sequences.EtapeIA(type="email", delai_jours=0, objet="Sécurité de {entreprise}",
+                                      corps="{salutation}\n\nTexte avec {directeur}.\n\nBien cordialement,\n{signature}", intitule=""),
+            modeles_sequences.EtapeIA(type="appel", delai_jours=3, objet="", corps="", intitule="Appeler la direction"),
+            modeles_sequences.EtapeIA(type="email", delai_jours=4, objet="RE: Sécurité", corps="Relance courte.", intitule=""),
+        ])
+        faux.beta.messages.parse.return_value = mock.Mock(parsed_output=sortie, stop_reason="end_turn", model="m",
+                                                          usage=mock.Mock(input_tokens=10, output_tokens=10, cache_creation_input_tokens=0, cache_read_input_tokens=0))
+        s = modeles_sequences.generer_ia("écoles privées", client=faux, utilisateur=self.u)
+        etapes = list(s.etapes.all())
+        self.assertEqual((s.mode_validation, len(etapes)), ("brouillon", 3))
+        self.assertIn("[À COMPLÉTER : directeur]", etapes[0].corps)
+        self.assertEqual(etapes[2].canal_redaction, "relance")
+        self.assertTrue(etapes[2].corps.startswith("{salutation}") and etapes[2].corps.endswith("{signature}"))
+        self.assertEqual(modeles_sequences.variables_inconnues(*[e.corps for e in etapes]), [])
+
+    def test_ia_absente(self):
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}):
+            r = self.client.post(reverse("prospection:sequences"), {"action": "ia", "cible": "campings"}, follow=True)
+        self.assertContains(r, "pas configurée")

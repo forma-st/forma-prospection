@@ -1,7 +1,7 @@
 {% extends "prospection/base.html" %}
 {% block titre %}{{ s.nom }}{% endblock %}
 {% block contenu %}
-<div class="top"><div class="t"><h1>{{ s.nom }}</h1><div class="sub">{{ s.description|default:"Séquence" }} · {{ s.get_mode_validation_display }}</div></div><a class="btn ghost" href="{% url 'prospection:sequences' %}">← Séquences</a></div>
+<div class="top"><div class="t"><h1>{{ s.nom }}</h1><div class="sub">{{ s.description|default:"Séquence" }} · {{ s.get_mode_validation_display }}</div></div><div class="row">{% if user.is_staff %}<form method="post">{% csrf_token %}<button class="btn ghost" name="action" value="dupliquer">Dupliquer</button></form>{% endif %}<a class="btn ghost" href="{% url 'prospection:sequences' %}">← Séquences</a></div></div>
 <div class="grid g2a">
 <div class="grid" style="gap:16px;align-content:start">
   {% if user.is_staff %}<form method="post" class="card grid" style="gap:8px">{% csrf_token %}<input type="hidden" name="action" value="reglages"><h2>Réglages</h2>
@@ -15,23 +15,36 @@
     {% if i.statut == 'active' or i.statut == 'pause' %}<form method="post" action="{% url 'prospection:desinscrire' i.pk %}">{% csrf_token %}<button class="btn sm ghost">Arrêter</button></form>{% endif %}</div>
     {% empty %}<p class="small muted">Personne pour l'instant.</p>{% endfor %}</div></div>
 </div>
-<div class="card"><h2>Étapes</h2><div class="steps">
+<div class="grid" style="gap:16px;align-content:start"><div class="card"><h2>Étapes</h2><div class="steps">
 {% for e in etapes %}<div class="step"><span class="j">{% if forloop.first %}J+{{ e.delai_jours }}{% else %}+{{ e.delai_jours }} j{% endif %}</span>
   <div><span class="ty {{ e.type }}">{{ e.get_type_display }}</span> <b>{% if e.type == 'email' %}{{ e.objet|default:"Texte rédigé par l'outil" }}{% else %}{{ e.intitule|default:e.get_type_display }}{% endif %}</b>
     {% if e.type == 'email' %}<div class="small muted">{% if e.corps %}Modèle personnalisé{% else %}{{ e.get_canal_redaction_display }} rédigé pour chaque prospect à partir de sa fiche{% endif %}</div>
     <div class="res-etape small">{% if e.res.envoyes %}<span><b>{{ e.res.envoyes }}</b> envoyés</span><span><b>{{ e.res.reponses }}</b> réponses{% if e.res.taux_reponse is not None %} ({{ e.res.taux_reponse }} %){% endif %}</span><span><b>{{ e.res.positives }}</b> intéressés</span><span><b>{{ e.res.rdv }}</b> RDV</span>{% if e.res.oppositions %}<span class="dn"><b>{{ e.res.oppositions }}</b> opposition{{ e.res.oppositions|pluralize }}</span>{% endif %}<span class="muted">sur 3 mois</span>{% else %}<span class="muted">Pas encore d'envoi sur 3 mois.</span>{% endif %}</div>{% endif %}
-    {% if user.is_staff %}<details><summary>Modifier</summary><form method="post" class="grid" style="gap:6px;margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="etape"><input type="hidden" name="etape_id" value="{{ e.pk }}">
+    {% if user.is_staff %}<details id="etape-{{ e.pk }}" {% if e.type == 'email' %}open{% endif %}><summary>{% if e.type == 'email' %}Texte de l'e-mail{% else %}Modifier{% endif %}</summary><form method="post" class="grid editeur" style="gap:6px;margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="etape"><input type="hidden" name="etape_id" value="{{ e.pk }}">
       <div class="row"><select name="type">{% for k, l in types %}<option value="{{ k }}" {% if k == e.type %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
       <label class="row small">Délai <input type="number" name="delai_jours" value="{{ e.delai_jours }}" min="0" style="width:70px"> j</label>
       <select name="canal_redaction"><option value="email" {% if e.canal_redaction == 'email' %}selected{% endif %}>Premier e-mail</option><option value="relance" {% if e.canal_redaction == 'relance' %}selected{% endif %}>Relance</option></select></div>
-      <input type="text" name="intitule" value="{{ e.intitule }}" placeholder="Intitulé de la tâche (appel, LinkedIn)">
-      <input type="text" name="objet" value="{{ e.objet }}" placeholder="Objet (vide = proposé par l'outil). Variables : {entreprise} {prenom} {besoin_sst} {signal}">
-      <textarea name="corps" rows="6" placeholder="Corps (vide = rédigé pour chaque prospect à partir de sa fiche)">{{ e.corps }}</textarea>
+      {% if e.type == 'email' %}<input type="hidden" name="intitule" value="{{ e.intitule }}">{% else %}<input type="text" name="intitule" value="{{ e.intitule }}" placeholder="Intitulé de la tâche (appel, LinkedIn)">{% endif %}
+      {% if e.type == 'email' %}<label class="f">Objet<input type="text" name="objet" value="{{ e.objet }}" placeholder="Vide = objet proposé par l'outil"></label>
+      <label class="f">Message<textarea name="corps" rows="12" placeholder="Vide = texte rédigé pour chaque prospect à partir de sa fiche">{{ e.corps }}</textarea></label>
+      <div class="vars small"><span class="muted">Insérer :</span>{% for v, aide in variables %}<button type="button" class="chip" data-var="{{ v }}" title="{{ aide }}">{{ v }}</button>{% endfor %}</div>
+      <p class="small muted" style="margin:0">La mention d'information et le lien pour ne plus recevoir de messages sont ajoutés automatiquement.</p>{% else %}<input type="hidden" name="objet" value="{{ e.objet }}"><input type="hidden" name="corps" value="{{ e.corps }}">{% endif %}
       <button class="btn sm sec" style="justify-self:start">Enregistrer l'étape</button></form></details>{% endif %}</div>
   {% if user.is_staff %}<div class="row"><form method="post">{% csrf_token %}<input type="hidden" name="etape_id" value="{{ e.pk }}"><button class="btn sm ghost" name="action" value="monter" title="Monter">↑</button><button class="btn sm ghost" name="action" value="descendre" title="Descendre">↓</button><button class="btn sm ghost" name="action" value="supprimer" title="Supprimer">×</button></form></div>{% endif %}
 </div>{% empty %}<p class="muted">Aucune étape.</p>{% endfor %}</div>
 {% if user.is_staff %}<form method="post" class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">{% csrf_token %}<input type="hidden" name="action" value="ajouter">
   <select name="type">{% for k, l in types %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select><label class="row small">+ <input type="number" name="delai_jours" value="3" min="0" style="width:64px"> j</label>
   <input type="text" name="intitule" placeholder="Intitulé (tâches)" style="flex:1;min-width:140px"><button class="btn sm">Ajouter l'étape</button></form>{% endif %}
+</div>
+{% if etapes %}<div class="card" id="apercu"><h2>Aperçu des e-mails</h2>
+  <form method="get" action="#apercu" class="row"><label class="f grow">Tel que le recevrait<select name="apercu">{% for c in choix_apercu %}<option value="{{ c.pk }}" {% if compte_apercu.pk == c.pk %}selected{% endif %}>{{ c.nom }}{% if c.ville %} · {{ c.ville }}{% endif %}</option>{% empty %}<option value="">Aucun prospect avec un contact</option>{% endfor %}</select></label><button class="btn sm sec" style="align-self:end" {% if not choix_apercu %}disabled{% endif %}>Voir l'aperçu</button></form>
+  {% if compte_apercu %}{% for r in rendus %}<div class="apercu-mail"><div class="small muted">Étape {{ r.etape.ordre }} · à {{ r.contact }}{% if r.contact.email %} &lt;{{ r.contact.email }}&gt;{% endif %}</div><b>{{ r.objet }}</b><pre>{{ r.corps }}</pre></div>{% empty %}<p class="small muted">Aucun e-mail à afficher pour ce prospect (pas de contact, ou séquence sans e-mail).</p>{% endfor %}{% endif %}
+</div>{% endif %}
 </div></div>
+<script>
+document.querySelectorAll('.editeur').forEach(function(f){var dernier=f.querySelector('textarea');
+  f.querySelectorAll('input[name=objet],textarea').forEach(function(x){x.addEventListener('focus',function(){dernier=x})});
+  f.querySelectorAll('[data-var]').forEach(function(b){b.addEventListener('click',function(){if(!dernier)return;var t='{'+b.dataset.var+'}',d=dernier.selectionStart||0,fin=dernier.selectionEnd||0;
+    dernier.value=dernier.value.slice(0,d)+t+dernier.value.slice(fin);dernier.focus();dernier.selectionStart=dernier.selectionEnd=d+t.length;})});});
+</script>
 {% endblock %}
