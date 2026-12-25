@@ -23,16 +23,26 @@
   {% endif %}
   </div>
 
+  <form method="post" action="{% url 'prospection:linkedin_rediger' %}" class="card grid post-ia" style="gap:8px">{% csrf_token %}<h2>Rédiger un post avec l'IA</h2>
+    <p class="small muted" style="margin:0">Des conseils utiles qui vous font reconnaître comme expert : les prospects viennent à vous. L'IA part de votre profil FORMA'ST et n'invente aucune anecdote ni aucun chiffre. Ce qu'il faut ajouter est marqué [À COMPLÉTER] : le post ne part pas tant qu'il en reste.</p>
+    <label class="f">Sujet<select name="sujet" {% if not ia %}disabled{% endif %}>{% for x in sujets %}<option>{{ x }}</option>{% endfor %}</select></label>
+    <label class="f">Ou votre sujet<input type="text" name="sujet_libre" maxlength="300" placeholder="ex. le défibrillateur que personne n'ose utiliser" {% if not ia %}disabled{% endif %}></label>
+    <div class="row"><label class="f">Format<select name="format" {% if not ia %}disabled{% endif %}>{% for k, l, aide in formats %}<option value="{{ k }}" title="{{ aide }}">{{ l }}</option>{% endfor %}</select></label>
+    <label class="f" style="flex:1;min-width:220px">Précision (facultatif)<input type="text" name="precision" maxlength="500" placeholder="ex. exercice fait la semaine dernière dans un EHPAD du 95" {% if not ia %}disabled{% endif %}></label></div>
+    {% if ia %}<button class="btn sec" style="justify-self:start">Rédiger le brouillon</button>{% else %}<p class="small" style="margin:0;color:var(--warn)">L'IA n'est pas configurée : ajoutez la clé ANTHROPIC_API_KEY dans le fichier .env. Les idées de la semaine restent disponibles.</p>{% endif %}
+  </form>
+
   <div class="card"><h2>Publier un post</h2>
-    <form method="post" action="{% url 'prospection:linkedin_publier' %}" class="grid" style="gap:8px">{% csrf_token %}
-      <textarea name="texte" id="post" rows="7" maxlength="3000" placeholder="Votre post…"></textarea>
+    <form method="post" action="{% url 'prospection:linkedin_publier' %}" class="grid" style="gap:8px">{% csrf_token %}<input type="hidden" name="pub" value="{{ brouillon.pk|default:'' }}">
+      {% if brouillon %}<p class="small" style="margin:0">Brouillon du {{ brouillon.cree_le|date:"d/m H:i" }}{% if "[À COMPLÉTER" in brouillon.texte %} · <span style="color:var(--warn)">contient des [À COMPLÉTER] à remplacer</span>{% endif %}</p>{% endif %}
+      <textarea name="texte" id="post" rows="{% if brouillon %}14{% else %}7{% endif %}" maxlength="3000" placeholder="Votre post…">{{ brouillon.texte|default:'' }}</textarea>
       <div class="row"><button class="btn" name="quoi" value="publier" {% if not connexion or not connexion.valide %}disabled title="Connectez d'abord votre compte"{% endif %}>Publier sur mon profil</button><button class="btn sec" name="quoi" value="brouillon">Enregistrer en brouillon</button></div></form>
     <h3 style="margin:14px 0 6px">Idées de la semaine</h3>
     <div class="grid" style="gap:8px">{% for p in posts %}<div class="out small">{{ p }}<div style="margin-top:6px"><button type="button" class="btn sm sec" onclick="document.getElementById('post').value=this.closest('.out').firstChild.textContent.trim();document.getElementById('post').focus()">Reprendre ce texte</button></div></div>{% endfor %}</div>
   </div>
 
   <div class="card"><h2>Publications</h2><div class="list">{% for p in publications %}<div class="li"><div class="grow small"><span class="chip {% if p.statut == 'publiee' %}ok{% elif p.statut == 'erreur' %}bad{% endif %}">{{ p.get_statut_display }}</span> {{ p.cree_le|date:"d/m/Y H:i" }}<br>{{ p.texte|truncatechars:160 }}{% if p.erreur %}<br><span style="color:var(--bad)">{{ p.erreur|truncatechars:200 }}</span>{% endif %}</div>
-    {% if p.statut != 'publiee' %}<form method="post" action="{% url 'prospection:linkedin_republier' p.pk %}">{% csrf_token %}<button class="btn sm sec" {% if not connexion %}disabled{% endif %}>Publier</button></form>{% endif %}</div>{% empty %}<p class="small muted">Aucune publication.</p>{% endfor %}</div></div>
+    {% if p.statut != 'publiee' %}<a class="btn sm ghost" href="?brouillon={{ p.pk }}#post">Reprendre</a><form method="post" action="{% url 'prospection:linkedin_republier' p.pk %}">{% csrf_token %}<button class="btn sm sec" {% if not connexion %}disabled{% endif %}>Publier</button></form>{% endif %}</div>{% empty %}<p class="small muted">Aucune publication.</p>{% endfor %}</div></div>
 </div>
 
 <div class="grid" style="gap:16px;align-content:start">

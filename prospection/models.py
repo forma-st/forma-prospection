@@ -651,7 +651,7 @@ class AppelIA(models.Model):
     """Un appel à l'API Claude, avec les jetons consommés et son coût (suivi des coûts IA)."""
 
     USAGES = [("redaction", "Rédaction d'un message"), ("sequence", "Étape de séquence"), ("classement", "Classement d'une réponse"),
-              ("synthese", "Synthèse de fiche ou d'article"), ("autre", "Autre")]
+              ("synthese", "Synthèse de fiche ou d'article"), ("post", "Post LinkedIn"), ("autre", "Autre")]
     cree_le = models.DateTimeField(auto_now_add=True, db_index=True)
     usage = models.CharField(max_length=12, choices=USAGES, default="autre")
     modele = models.CharField(max_length=60)

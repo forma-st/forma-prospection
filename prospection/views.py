@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 from . import regles
 from .models import (Activite, ActionLinkedIn, Compte, ConnexionLinkedIn, Contact, HistoriqueFormation, ImportFichier,
                      Opposition, Parametres, PublicationLinkedIn, ReportAction, Signal, Tache)
-from .services import formao, imports, journee as svc_journee, linkedin, qualite, redaction, rgpd, sirene
+from .services import formao, imports, journee as svc_journee, linkedin, posts_ia, qualite, redaction, rgpd, sirene
 from .services.texte import normaliser
 from .services.scoring import besoin, recalculer, recalculer_tout
 
@@ -648,8 +648,12 @@ def _option_linkedin():
 @login_required
 def linkedin_page(request):
     _option_linkedin()
+    brouillon = None
+    if request.GET.get("brouillon"):
+        brouillon = PublicationLinkedIn.objects.filter(pk=request.GET["brouillon"], utilisateur=request.user).exclude(statut="publiee").first()
     return render(request, "prospection/linkedin.html", _ctx(
-        request, configuree=linkedin.configuree(), connexion=ConnexionLinkedIn.objects.filter(utilisateur=request.user).first(),
+        request, brouillon=brouillon, sujets=posts_ia.SUJETS, formats=posts_ia.FORMATS, ia=redaction.ia_disponible(),
+        configuree=linkedin.configuree(), connexion=ConnexionLinkedIn.objects.filter(utilisateur=request.user).first(),
         url_retour=linkedin.url_retour(), compteurs=linkedin.compteurs(request.user), posts=linkedin.POSTS_PROPOSES,
         publications=PublicationLinkedIn.objects.filter(utilisateur=request.user)[:10], consignes=linkedin.CONSIGNES_COPILOTE,
         actions=ActionLinkedIn.objects.filter(utilisateur=request.user).select_related("compte")[:15],
@@ -701,10 +705,18 @@ def linkedin_publier(request):
     if len(texte) > 3000:
         messages.error(request, "Un post LinkedIn fait au plus 3 000 caractères.")
         return redirect("prospection:linkedin")
-    pub = PublicationLinkedIn.objects.create(utilisateur=request.user, texte=texte)
+    pub = PublicationLinkedIn.objects.filter(pk=request.POST.get("pub") or 0, utilisateur=request.user).exclude(statut="publiee").first()
+    if pub:
+        pub.texte = texte
+        pub.save(update_fields=["texte"])
+    else:
+        pub = PublicationLinkedIn.objects.create(utilisateur=request.user, texte=texte)
     if request.POST.get("quoi") == "brouillon":
         messages.success(request, "Brouillon enregistré.")
-        return redirect("prospection:linkedin")
+        return redirect(reverse("prospection:linkedin") + f"?brouillon={pub.pk}#post")
+    if posts_ia.a_completer(texte):
+        messages.error(request, "Le post contient encore [À COMPLÉTER : …]. Remplacez-les par vos propres informations, puis publiez.")
+        return redirect(reverse("prospection:linkedin") + f"?brouillon={pub.pk}#post")
     try:
         linkedin.publier(pub)
         messages.success(request, "Post publié sur votre profil LinkedIn.")
@@ -722,9 +734,34 @@ def linkedin_publier(request):
 def linkedin_republier(request, pk):
     _option_linkedin()
     pub = get_object_or_404(PublicationLinkedIn, pk=pk, utilisateur=request.user)
+    if posts_ia.a_completer(pub.texte):
+        messages.error(request, "Le post contient encore [À COMPLÉTER : …]. Reprenez-le pour le compléter.")
+        return redirect(reverse("prospection:linkedin") + f"?brouillon={pub.pk}#post")
     try:
         linkedin.publier(pub)
         messages.success(request, "Post publié sur votre profil LinkedIn.")
     except Exception as e:
         messages.error(request, str(e))
     return redirect("prospection:linkedin")
+
+
+@login_required
+@require_POST
+def linkedin_rediger(request):
+    """Brouillon de post rédigé par l'IA ; rien n'est publié sans relecture."""
+    _option_linkedin()
+    sujet = (request.POST.get("sujet_libre") or request.POST.get("sujet") or "").strip()
+    if not sujet:
+        messages.error(request, "Choisissez un sujet ou écrivez le vôtre.")
+        return redirect("prospection:linkedin")
+    if not redaction.ia_disponible():
+        messages.error(request, "L'IA n'est pas configurée (clé ANTHROPIC_API_KEY absente du fichier .env).")
+        return redirect("prospection:linkedin")
+    try:
+        pub = posts_ia.rediger(sujet[:300], request.POST.get("format", "conseil"), request.POST.get("precision", "").strip()[:500],
+                               utilisateur=request.user)
+    except Exception as e:  # budget atteint, API indisponible
+        messages.error(request, f"Le post n'a pas pu être rédigé : {e}")
+        return redirect("prospection:linkedin")
+    messages.success(request, "Brouillon rédigé. Relisez-le, complétez les [À COMPLÉTER] avec vos propres faits, puis publiez.")
+    return redirect(reverse("prospection:linkedin") + f"?brouillon={pub.pk}#post")

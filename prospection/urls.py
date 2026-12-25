@@ -37,5 +37,6 @@ urlpatterns = [
     path("linkedin/retour/", views.linkedin_retour, name="linkedin_retour"),
     path("linkedin/deconnecter/", views.linkedin_deconnecter, name="linkedin_deconnecter"),
     path("linkedin/publier/", views.linkedin_publier, name="linkedin_publier"),
+    path("linkedin/rediger/", views.linkedin_rediger, name="linkedin_rediger"),
     path("linkedin/publication/<int:pk>/publier/", views.linkedin_republier, name="linkedin_republier"),
 ]

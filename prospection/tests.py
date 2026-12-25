@@ -1966,3 +1966,60 @@ class BibliothequeSequences(TestCase):
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}):
             r = self.client.post(reverse("prospection:sequences"), {"action": "ia", "cible": "campings"}, follow=True)
         self.assertContains(r, "pas configurée")
+
+
+from .services import posts_ia  # noqa: E402
+
+
+def _reponse_post(texte):
+    return mock.Mock(parsed_output=posts_ia.PostIA(texte=texte, a_completer=[]), stop_reason="end_turn", model="m",
+                     usage=mock.Mock(input_tokens=10, output_tokens=10, cache_creation_input_tokens=0, cache_read_input_tokens=0))
+
+
+class PostsIA(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user("julie", password="x", first_name="Julie", last_name="Morel")
+        self.client.force_login(self.u)
+        p = Parametres.get()
+        p.linkedin_actif = True
+        p.save()
+
+    def test_rediger_cree_un_brouillon_et_trace_le_cout(self):
+        from .models import AppelIA
+        faux = mock.Mock()
+        faux.beta.messages.parse.return_value = _reponse_post("Évacuer une crèche ne s'improvise pas.\n\n[À COMPLÉTER : votre exemple]")
+        pub = posts_ia.rediger("Évacuer une crèche", "terrain", client=faux, utilisateur=self.u)
+        self.assertEqual((pub.statut, pub.utilisateur), ("brouillon", self.u))
+        self.assertTrue(posts_ia.a_completer(pub.texte))
+        self.assertEqual(AppelIA.objects.get().usage, "post")
+        envoi = faux.beta.messages.parse.call_args.kwargs
+        self.assertIn("Retour de terrain", envoi["messages"][0]["content"])
+        self.assertIn("N'invente rien", envoi["system"][0]["text"])
+
+    def test_vue_rediger_puis_brouillon_prerempli(self):
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "cle"}), \
+             mock.patch.object(posts_ia, "rediger", side_effect=lambda *a, **k: PublicationLinkedIn.objects.create(utilisateur=self.u, texte="Texte IA")):
+            r = self.client.post(reverse("prospection:linkedin_rediger"), {"sujet": posts_ia.SUJETS[0], "format": "conseil"})
+        pub = PublicationLinkedIn.objects.get()
+        self.assertEqual(r.url, reverse("prospection:linkedin") + f"?brouillon={pub.pk}#post")
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "cle"}):
+            page = self.client.get(reverse("prospection:linkedin"), {"brouillon": pub.pk})
+        self.assertContains(page, "Rédiger un post avec l'IA")
+        self.assertContains(page, ">Texte IA</textarea>")
+
+    def test_publication_bloquee_tant_qu_il_reste_a_completer(self):
+        pub = PublicationLinkedIn.objects.create(utilisateur=self.u, texte="Début [À COMPLÉTER : exemple]")
+        with mock.patch("prospection.services.linkedin.publier") as publier:
+            self.client.post(reverse("prospection:linkedin_publier"), {"texte": pub.texte, "pub": pub.pk, "quoi": "publier"})
+            self.client.post(reverse("prospection:linkedin_republier", args=[pub.pk]))
+            publier.assert_not_called()
+            self.client.post(reverse("prospection:linkedin_publier"), {"texte": "Début, avec mon exemple.", "pub": pub.pk, "quoi": "publier"})
+            publier.assert_called_once()
+        pub.refresh_from_db()
+        self.assertEqual(pub.texte, "Début, avec mon exemple.")
+        self.assertEqual(PublicationLinkedIn.objects.count(), 1)  # le brouillon est mis à jour, pas dupliqué
+
+    def test_sans_ia(self):
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}):
+            r = self.client.post(reverse("prospection:linkedin_rediger"), {"sujet": "x"}, follow=True)
+        self.assertContains(r, "pas configurée")
