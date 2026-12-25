@@ -1,0 +1,48 @@
+{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% block titre %}Campagnes{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><h1>Campagnes de prospection</h1>
+  <div class="sub">Choisissez une cible en clair. L'outil cherche les établissements, leurs coordonnées, puis vous aide à les qualifier et à les contacter.</div></div></div>
+
+{% if liste %}<div class="card"><h2>Vos campagnes</h2><div class="list">
+{% for c, b in liste %}<a class="li campagne-li" href="{% url 'prospection:campagne' c.pk %}"><span class="dot {% if c.actif %}ok{% endif %}"></span>
+  <div class="grow"><b>{{ c.nom }}</b>{% if not c.actif %} <span class="chip">en pause</span>{% endif %}<div class="small muted">{{ c.cree_le|date:"d/m/Y" }}{% if c.departements %} · dép. {{ c.departements }}{% endif %}</div></div>
+  <span class="small nowrap"><b>{{ b.total }}</b> fiche{{ b.total|pluralize }} · {{ b.en_sequence }} en séquence · <b>{{ b.rdv }}</b> RDV</span></a>{% endfor %}
+</div></div>{% endif %}
+
+<div class="card" id="nouvelle"><h2>Nouvelle campagne</h2>
+{% if not modele and not sur_mesure %}
+  <p class="small muted">Partez d'une campagne prête : la cible et la période sont réglées, vous pourrez tout modifier.</p>
+  <div class="grid g3 modeles">{% for m in modeles %}<a class="modele" href="?modele={{ m.cle }}#nouvelle"><b>{{ m.titre }}</b><span class="small muted">{{ m.texte }}</span>
+    <span class="btn sm sec">Choisir</span></a>{% endfor %}
+    <a class="modele" href="?modele=sur_mesure#nouvelle"><b>Sur mesure</b><span class="small muted">Choisissez vous-même les types d'établissements.</span><span class="btn sm sec">Composer</span></a></div>
+{% else %}
+<form method="post" class="grid assistant" style="gap:14px">{% csrf_token %}<input type="hidden" name="modele" value="{{ modele.cle|default:'' }}">
+  <div class="etape-a"><span class="num">1</span><div class="grow"><b>Quels établissements ?</b>
+    <p class="small muted">Cochez des types d'établissements : pas besoin de connaître les codes NAF.</p>
+    {% for fam, acts in familles %}<fieldset class="activites"><legend>{{ fam }}</legend>
+      {% for a in acts %}<label class="act" title="Codes NAF : {{ a.naf }}"><input type="checkbox" name="activite" value="{{ a.cle }}" {% if a.coche %}checked{% endif %}> {{ a.libelle }}</label>{% endfor %}
+    </fieldset>{% endfor %}</div></div>
+
+  <div class="etape-a"><span class="num">2</span><div class="grow"><b>Où, et quelle taille ?</b>
+    <div class="row"><label class="f" style="flex:2;min-width:220px">Départements, séparés par des virgules (vide = France entière)<input type="text" name="departements" value="{{ departements }}"></label>
+    <label class="f">Salariés au moins<input type="number" name="effectif_min" value="{{ modele.effectif_min|default:3 }}" min="0" style="width:110px"></label></div>
+    <p class="small muted" style="margin:0">Un camping ou un club déclare souvent peu de salariés hors saison : gardez un seuil bas (3).</p></div></div>
+
+  <div class="etape-a"><span class="num">3</span><div class="grow"><b>Comment les contacter ?</b>
+    <label class="f">Séquence d'e-mails et d'appels<select name="sequence">
+      {% if modele.sequence %}<option value="modele" selected>Modèle « {{ modele.titre }} » de la bibliothèque (créé si besoin)</option>{% endif %}
+      <option value="">Aucune pour l'instant</option>
+      {% for s in sequences %}<option value="{{ s.pk }}">{{ s.nom }}</option>{% endfor %}</select></label>
+    {% if ft_configure %}<label class="row small"><input type="checkbox" name="recrutements" value="1" {% if modele.recrutements or sur_mesure %}checked{% endif %}> Repérer aussi les établissements qui vont recruter (La Bonne Boîte) : un signal fort pour former les nouveaux arrivants.</label>
+    {% else %}<p class="small muted" style="margin:0">Le repérage des établissements qui vont recruter demande la clé France Travail (Paramètres).</p>{% endif %}</div></div>
+
+  <div class="etape-a"><span class="num">4</span><div class="grow"><b>Nom de la campagne</b>
+    <div class="row"><label class="f" style="flex:1;min-width:220px">Nom<input type="text" name="nom" value="{{ modele.nom|default:'' }}{% if modele %} {{ annee }}{% endif %}" required maxlength="120" style="width:100%"></label></div>
+    <label class="f">Objectif (facultatif)<input type="text" name="objectif" value="{{ modele.texte|default:'' }}" style="width:100%;max-width:640px"></label></div></div>
+
+  <div class="row"><button class="btn">Créer la campagne et lancer la recherche</button><a class="btn ghost" href="{% url 'prospection:campagnes' %}">Changer de modèle</a></div>
+</form>
+{% endif %}
+</div>
+{% endblock %}

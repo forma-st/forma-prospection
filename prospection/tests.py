@@ -2023,3 +2023,88 @@ class PostsIA(TestCase):
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}):
             r = self.client.post(reverse("prospection:linkedin_rediger"), {"sujet": "x"}, follow=True)
         self.assertContains(r, "pas configurée")
+
+
+from .models import Campagne  # noqa: E402
+from .services import activites, campagnes  # noqa: E402
+
+
+class Campagnes(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user("chef", password="x", is_staff=True)
+        self.client.force_login(self.u)
+
+    def test_activites_en_clair(self):
+        self.assertEqual(activites.naf_depuis(["camping", "hotels"]), ["55.30Z", "55.10Z"])
+        self.assertIn("G1203", activites.rome_depuis(["camping"]))
+        self.assertEqual(activites.reconnaitre(["55.30Z", "46.90Z"]), (["camping"], ["46.90Z"]))
+        self.assertEqual(activites.decrire(["55.30Z", "10"]), "Campings, Industrie agroalimentaire")
+
+    @mock.patch("prospection.views_campagnes._lancer_en_arriere_plan")
+    def test_creation_guidee_saison(self, lancer):
+        page = self.client.get("/prospection/campagnes/?modele=saison")
+        self.assertContains(page, 'value="camping" checked')
+        self.assertContains(page, "Repérer aussi" if campagnes.ft_configure() else "clé France Travail")
+        r = self.client.post("/prospection/campagnes/", {"modele": "saison", "nom": "Saison 2027", "activite": ["camping", "villages_vacances"],
+                                                         "departements": "17, 85", "effectif_min": "3", "sequence": "modele", "recrutements": "1"})
+        c = Campagne.objects.get()
+        self.assertRedirects(r, f"/prospection/campagnes/{c.pk}/")
+        rech = c.recherches.get(source="sirene")
+        self.assertEqual((rech.liste_naf(), rech.departements, rech.palier_min, rech.mois_actifs), (["55.30Z", "55.20Z"], "17,85", "C", "1,2,3,4,5"))
+        self.assertEqual(c.sequence.nom, "Saison touristique : campings, clubs, loisirs")
+        self.assertTrue(lancer.called)
+        # Une seconde campagne reprend la même séquence au lieu d'en créer une copie.
+        self.client.post("/prospection/campagnes/", {"modele": "saison", "nom": "Saison bis", "activite": ["camping"], "effectif_min": "3", "sequence": "modele"})
+        self.assertEqual(Sequence.objects.filter(nom__startswith="Saison touristique").count(), 1)
+
+    def test_sans_activite(self):
+        self.client.post("/prospection/campagnes/", {"nom": "Vide", "effectif_min": "3"})
+        self.assertFalse(Campagne.objects.exists())
+
+    def test_suivi_et_actions(self):
+        c = campagnes.creer("Saison", ["camping"], "17", 3, self.u)
+        a = Compte.objects.create(nom="Camping des Pins", naf="55.30Z", code_postal="17200", statut="À qualifier")
+        b = Compte.objects.create(nom="Camping de la Plage", naf="55.30Z", code_postal="17100", statut="À qualifier")
+        Contact.objects.create(compte=b, nom="Durand", email="accueil@campingplage.fr", telephone="05 46 00 00 00")
+        Compte.objects.create(nom="Hôtel du Port", naf="55.10Z", code_postal="17000")  # hors cible
+        Compte.objects.create(nom="Camping du Lac", naf="55.30Z", code_postal="40000")  # hors départements
+        bl = campagnes.bilan(c)
+        self.assertEqual((bl["total"], bl["avec_email"], bl["sans_coordonnees"]), (2, 1, [a.pk]))
+        page = self.client.get(f"/prospection/campagnes/{c.pk}/")
+        self.assertContains(page, "Camping des Pins")
+        self.assertNotContains(page, "Hôtel du Port")
+        self.assertContains(page, "Compléter les coordonnées")
+        self.client.post("/prospection/planifier-appels/", {"compte": bl["a_qualifier"], "par_jour": 10, "retour": f"/prospection/campagnes/{c.pk}/"})
+        self.assertEqual(campagnes.bilan(c)["appels"], 2)
+
+    def test_recherche_par_activites(self):
+        self.client.post("/prospection/recherche-automatique/", {"action": "enregistrer", "nom": "Campings", "source": "sirene",
+                                                                 "activite": ["camping"], "codes_naf": "46.90Z"})
+        r = RechercheAuto.objects.get(nom="Campings")
+        self.assertEqual(r.liste_naf(), ["55.30Z", "46.90Z"])
+        page = self.client.get(f"/prospection/recherche-automatique/?id={r.pk}")
+        self.assertContains(page, 'value="camping" checked')
+        self.assertContains(page, "Campings, 46.90Z")
+
+
+class RechercheParEtablissement(TestCase):
+    def test_une_fiche_par_camping_local(self):
+        r = RechercheAuto.objects.create(nom="Campings", source="sirene", codes_naf="55.30Z", departements="85", effectif_min=3,
+                                         palier_min="C", par_etablissement=True)
+        res = {"siren": "123456789", "nom_complet": "GRANDS CAMPINGS (GC)", "activite_principale": "55.30Z", "etat_administratif": "A",
+               "tranche_effectif_salarie": "21", "nombre_etablissements_ouverts": 12,
+               "siege": {"code_postal": "75008", "libelle_commune": "PARIS"},
+               "matching_etablissements": [
+                   {"siret": "12345678900011", "code_postal": "85160", "libelle_commune": "SAINT-JEAN-DE-MONTS", "etat_administratif": "A",
+                    "activite_principale": "55.30Z", "liste_enseignes": ["CAMPING LES DUNES"], "tranche_effectif_salarie": "03"},
+                   {"siret": "12345678900029", "code_postal": "85520", "libelle_commune": "JARD-SUR-MER", "etat_administratif": "A",
+                    "activite_principale": "55.30Z", "tranche_effectif_salarie": "NN"},
+                   {"siret": "12345678900037", "code_postal": "17200", "libelle_commune": "ROYAN", "etat_administratif": "A", "activite_principale": "55.30Z"},
+                   {"siret": "12345678900045", "code_postal": "85100", "libelle_commune": "LES SABLES", "etat_administratif": "F", "activite_principale": "55.30Z"},
+               ]}
+        with mock.patch.object(recherche, "get_json", return_value={"results": [res], "total_pages": 1}), mock.patch.object(recherche, "PAUSE", 0):
+            ex = recherche.executer(r)
+        noms = sorted(Compte.objects.values_list("nom", "departement"))
+        self.assertEqual(noms, [("Camping les Dunes", "85"), ("Grands Campings – Jard-sur-Mer", "85")])
+        self.assertEqual(ex.crees, 2)
+        self.assertFalse(Compte.objects.get(siret="12345678900029").effectif_connu)

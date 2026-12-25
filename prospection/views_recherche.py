@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from . import regles
 from .models import ExecutionRecherche, RechercheAuto
+from .services import activites
 from .services import recherche as svc
 from .services.francetravail import configure as ft_configure
 from .views import _ctx
@@ -50,6 +51,13 @@ def recherches(request):
             for champ in CHAMPS:
                 if champ in request.POST:
                     setattr(r, champ, request.POST[champ].strip())
+            if "codes_naf" in request.POST or request.POST.getlist("activite"):
+                codes = activites.naf_depuis(request.POST.getlist("activite"))
+                for x in request.POST.get("codes_naf", "").replace(",", "\n").splitlines():
+                    if x.strip() and x.strip().upper() not in codes:
+                        codes.append(x.strip().upper())
+                r.codes_naf = "\n".join(codes)
+            r.par_etablissement = request.POST.get("par_etablissement") == "1"
             for champ in NOMBRES:
                 v = request.POST.get(champ, "")
                 if v.isdigit():
@@ -62,9 +70,11 @@ def recherches(request):
                 return redirect(f"{request.path}?id={r.pk}")
         return redirect(request.get_full_path())
     liste = RechercheAuto.objects.prefetch_related("executions")
+    edit = RechercheAuto.objects.filter(pk=request.GET.get("id")).first() if request.GET.get("id") else None
+    cles, reste = activites.reconnaitre(edit.liste_naf()) if edit else ([], [])
     mois = timezone.localdate().month
     return render(request, "prospection/recherches.html", _ctx(
-        request, liste=liste, edit=RechercheAuto.objects.filter(pk=request.GET.get("id")).first() if request.GET.get("id") else None,
+        request, liste=liste, edit=edit, familles=activites.familles_cochees(cles), naf_libres="\n".join(reste),
         nouveau=request.GET.get("nouveau"), journal=ExecutionRecherche.objects.select_related("recherche")[:30], sources=RechercheAuto.SOURCES,
         segments=regles.SEGMENT_CHOICES, saison=regles.SAISONS[mois], mois=mois, bilan=svc.bilan_nuit(), ft_configure=ft_configure(),
     ))

@@ -1,0 +1,44 @@
+{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% block titre %}{{ c.nom }}{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><div class="sub"><a href="{% url 'prospection:campagnes' %}">Campagnes</a></div><h1>{{ c.nom }}{% if not c.actif %} <span class="chip">en pause</span>{% endif %}</h1>
+  <div class="sub">{{ cible }} · {% if c.departements %}dép. {{ c.departements }}{% else %}France entière{% endif %} · {{ c.effectif_min }} salariés et plus{% if a_jour %} · recherche du {{ a_jour|date:"d/m" }}{% endif %}</div>
+  {% if c.objectif %}<p class="resume">{{ c.objectif }}</p>{% endif %}</div>
+  <form method="post" class="row">{% csrf_token %}<button class="btn sec" name="action" value="lancer">Relancer la recherche</button><button class="btn ghost" name="action" value="basculer">{% if c.actif %}Mettre en pause{% else %}Reprendre{% endif %}</button></form></div>
+
+<div class="kpis entonnoir">
+  <div class="kpi"><span class="v">{{ b.total }}</span><span class="l">établissements</span></div>
+  <div class="kpi"><span class="v">{{ b.avec_tel }}</span><span class="l">avec un téléphone</span></div>
+  <div class="kpi"><span class="v">{{ b.avec_email }}</span><span class="l">avec un e-mail</span></div>
+  <div class="kpi"><span class="v">{{ b.appels }}</span><span class="l">appels prévus</span></div>
+  <div class="kpi"><span class="v">{{ b.en_sequence }}</span><span class="l">en séquence</span></div>
+  <div class="kpi"><span class="v">{{ b.contact }}</span><span class="l">en contact</span></div>
+  <div class="kpi"><span class="v">{{ b.rdv }}</span><span class="l">rendez-vous</span></div>
+</div>
+
+<div class="card"><h2>Prochaines actions</h2>
+<div class="list actions-campagne">
+  <div class="li"><span class="num">1</span><div class="grow"><b>Compléter les coordonnées</b>
+    <div class="small muted">{% if b.sans_coordonnees %}{{ b.sans_coordonnees|length }} fiche{{ b.sans_coordonnees|length|pluralize }} sans téléphone ni e-mail. L'outil cherche sur le site de l'établissement et dans les annuaires.{% else %}Toutes les fiches ont au moins un téléphone ou un e-mail.{% endif %}</div></div>
+    {% if b.sans_coordonnees %}<form method="post" action="{% url 'prospection:coordonnees_en_masse' %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}">{% for pk in b.sans_coordonnees %}<input type="hidden" name="compte" value="{{ pk }}">{% endfor %}<button class="btn sm">Chercher</button></form>{% endif %}</div>
+
+  <div class="li"><span class="num">2</span><div class="grow"><b>Qualifier par téléphone</b>
+    <div class="small muted">{% if b.a_qualifier %}{{ b.a_qualifier|length }} fiche{{ b.a_qualifier|length|pluralize }} à qualifier : un appel court pour connaître la date d'ouverture, le nombre de recrues et le bon interlocuteur. Les appels s'ajoutent à Ma journée.{% else %}Aucune fiche à qualifier sans appel prévu.{% endif %}</div></div>
+    {% if b.a_qualifier %}<form method="post" action="{% url 'prospection:planifier_appels' %}" class="row">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}">{% for pk in b.a_qualifier %}<input type="hidden" name="compte" value="{{ pk }}">{% endfor %}
+      <select name="par_jour" aria-label="Appels par jour"><option value="5">5 par jour</option><option value="10" selected>10 par jour</option><option value="15">15 par jour</option><option value="20">20 par jour</option></select><button class="btn sm">Planifier</button></form>{% endif %}</div>
+
+  <div class="li"><span class="num">3</span><div class="grow"><b>Envoyer la séquence</b>
+    <div class="small muted">{% if c.sequence %}« <a href="{% url 'prospection:sequence' c.sequence.pk %}">{{ c.sequence.nom }}</a> » · {% endif %}{% if b.a_inscrire %}{{ b.a_inscrire|length }} fiche{{ b.a_inscrire|length|pluralize }} avec un e-mail, pas encore en séquence.{% else %}Aucune fiche avec e-mail à inscrire pour l'instant.{% endif %} Chaque premier e-mail est relu avant l'envoi.</div></div>
+    {% if c.sequence and b.a_inscrire %}<form method="post" action="{% url 'prospection:inscrire' %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}"><input type="hidden" name="sequence" value="{{ c.sequence.pk }}">{% for pk in b.a_inscrire %}<input type="hidden" name="compte" value="{{ pk }}">{% endfor %}<button class="btn sm">Inscrire</button></form>
+    {% elif not c.sequence %}<form method="post" class="row">{% csrf_token %}<input type="hidden" name="action" value="sequence"><select name="sequence" aria-label="Séquence">{% for s in sequences %}<option value="{{ s.pk }}">{{ s.nom }}</option>{% endfor %}</select><button class="btn sm sec">Choisir</button></form>{% endif %}</div>
+</div></div>
+
+<div class="card"><h2>Fiches de la campagne{% if b.total > 200 %} <span class="small muted">(200 premières)</span>{% endif %}</h2>
+{% if fiches %}<div class="tw"><table><thead><tr><th>Établissement</th><th class="hide-m">Ville</th><th>Statut</th><th>Contact</th></tr></thead><tbody>
+{% for f in fiches %}<tr class="click" data-href="{% url 'prospection:compte' f.pk %}"><td><a href="{% url 'prospection:compte' f.pk %}"><b>{{ f.nom }}</b></a><div class="small muted">{{ f.naf }}{% if f.effectif_connu %} · {{ f.effectif }} sal.{% endif %}</div></td>
+  <td class="hide-m small">{{ f.ville }}</td><td><span class="chip">{{ f.statut }}</span></td>
+  <td class="small">{% with k=f.contacts.all|first %}{% if k %}{{ k.nom_complet|default:"Standard" }}{% if k.telephone %}<div class="muted nowrap">{{ k.telephone }}</div>{% endif %}{% else %}<span class="muted">à trouver</span>{% endif %}{% endwith %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="muted">Pas encore de fiche. La recherche tourne en arrière-plan : revenez dans quelques minutes, ou relancez-la.</p>{% endif %}
+</div>
+{% endblock %}

@@ -57,6 +57,23 @@ Je me permets de revenir vers vous. Si le sujet n'est pas d'actualité, dites-le
 
 Sinon, je peux vous proposer des dates avant l'arrivée des saisonniers.""")),
     ]),
+    ("saison", "Saison touristique : campings, clubs, loisirs", "Saisonniers recrutés au printemps : accueil sécurité, évacuation, SST avant l'ouverture", "premier", [
+        ("email", 0, "email", "Vos saisonniers formés avant l'ouverture", _e("""
+Chaque printemps, vous accueillez de nouvelles recrues : animation, accueil, entretien, restauration. Le Code du travail demande de former chaque nouvel embauché à la sécurité (article L4141-2). Avec des familles sur le site, savoir donner l'alerte, évacuer et porter les premiers secours compte dès le premier jour.
+
+FORMA'ST forme sur votre site, avant l'ouverture : évacuation et manipulation des extincteurs, secourisme (SST), gestes et postures. Nos formateurs sont sapeurs-pompiers.
+
+Quand arrivent vos saisonniers cette année ? Je peux vous proposer une date juste après.""")),
+        ("appel", 3, "", "", "", "Appeler : date d'ouverture, nombre de saisonniers, SST en poste, dernier exercice d'évacuation"),
+        ("email", 4, "relance", "RE: Vos saisonniers formés avant l'ouverture", _e("""
+Je reviens vers vous avant le début de saison. Nous calons les sessions sur l'arrivée de vos équipes, en petits groupes, sur votre site. Le SST initial dure deux jours (14 heures).
+
+Souhaitez-vous que je vous propose une date ?""")),
+        ("email", 7, "relance", "Dernière question avant la saison", _e("""
+Dernier message de ma part sur ce sujet. Si la formation de vos saisonniers est déjà prévue, tant mieux.
+
+Sinon, un simple « oui » en réponse et je vous rappelle pour fixer une date.""")),
+    ]),
     ("logistique", "Entrepôts et transport", "Manutention, quais, équipes postées : gestes et postures, SST, incendie", "premier", [
         ("email", 0, "email", "Manutention et secourisme sur votre site", _e("""
 Sur un site logistique, les ports de charge et les gestes répétés pèsent sur les équipes. Les équipes postées ont aussi besoin d'un SST présent à chaque poste.

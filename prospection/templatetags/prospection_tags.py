@@ -118,3 +118,10 @@ def milliers(v):
         return f"{int(v):,}".replace(",", " ")
     except (TypeError, ValueError):
         return v
+
+
+@register.filter
+def activites_naf(codes):
+    """Codes NAF traduits en types d'établissements (« Campings, Hôtels »)."""
+    from ..services.activites import decrire
+    return decrire(list(codes or []))

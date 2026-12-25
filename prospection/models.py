@@ -610,6 +610,8 @@ class RechercheAuto(models.Model):
                                   choices=[("A", "Forte (80 et plus)"), ("B", "Bonne (65 et plus)"), ("C", "Toutes")])
     max_par_nuit = models.PositiveSmallIntegerField("Nouveaux prospects max. par nuit", default=15)
     mois_actifs = models.CharField("Mois actifs", max_length=40, blank=True, help_text="Ex. 9,10,11. Vide = toute l'année.")
+    par_etablissement = models.BooleanField("Une fiche par établissement local", default=False,
+                                            help_text="Annuaire : chaque camping, hôtel ou site du département, plutôt que le siège du groupe.")
     page_suivante = models.PositiveIntegerField(default=1, editable=False)
     derniere_execution = models.DateTimeField(null=True, blank=True, editable=False)
 
@@ -645,6 +647,37 @@ class ExecutionRecherche(models.Model):
 
     class Meta:
         ordering = ["-debut"]
+
+
+class Campagne(models.Model):
+    """Campagne de prospection : une cible (activités, départements, taille), les recherches qui l'alimentent
+    et la séquence qui l'accompagne. Les fiches suivies sont celles trouvées par ses recherches et celles déjà en base
+    qui correspondent à la cible."""
+
+    nom = models.CharField(max_length=120)
+    modele = models.CharField(max_length=30, blank=True)
+    objectif = models.TextField(blank=True)
+    activites = models.JSONField(default=list, blank=True)
+    codes_naf = models.TextField(blank=True)
+    departements = models.CharField(max_length=400, blank=True)
+    effectif_min = models.PositiveIntegerField(default=3)
+    recherches = models.ManyToManyField(RechercheAuto, blank=True, related_name="campagnes")
+    sequence = models.ForeignKey(Sequence, null=True, blank=True, on_delete=models.SET_NULL, related_name="campagnes")
+    actif = models.BooleanField(default=True)
+    cree_par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-actif", "-cree_le"]
+
+    def __str__(self):
+        return self.nom
+
+    def liste_naf(self) -> list[str]:
+        return [x.strip().upper() for x in self.codes_naf.replace(",", "\n").splitlines() if x.strip()]
+
+    def liste_departements(self) -> list[str]:
+        return [d.strip().upper() for d in self.departements.replace(";", ",").split(",") if d.strip()]
 
 
 class AppelIA(models.Model):

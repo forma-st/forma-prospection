@@ -144,6 +144,44 @@ def _filtre_entreprise(res: dict, r: RechercheAuto) -> bool:
     return True
 
 
+def _etablissements_locaux(res: dict, r: RechercheAuto, ex: ExecutionRecherche) -> None:
+    """Une fiche par établissement ouvert dans les départements visés (le camping de Vendée, pas le siège parisien du groupe)."""
+    from .sirene import _titre
+    if res.get("etat_administratif") == "C":
+        return
+    t = res.get("tranche_effectif_salarie") or (res.get("siege") or {}).get("tranche_effectif_salarie")
+    eff = regles.TRANCHES.get(t or "", 0)
+    if eff < r.effectif_min or (r.effectif_max and eff > r.effectif_max):
+        return
+    deps, groupe = r.liste_departements(), res.get("nom_complet") or res.get("nom_raison_sociale") or "?"
+    for e in res.get("matching_etablissements") or []:
+        if ex.crees >= r.max_par_nuit:
+            return
+        cp, siret = e.get("code_postal") or "", e.get("siret") or ""
+        if e.get("etat_administratif") != "A" or not siret or (deps and (e.get("departement") or cp[:2]) not in deps):
+            continue
+        if not correspond_naf(e.get("activite_principale") or res.get("activite_principale") or "", r.liste_naf()):
+            continue
+        ex.examines += 1
+        enseigne = e.get("nom_commercial") or next(iter(e.get("liste_enseignes") or []), "")
+        court = _titre(re.sub(r"\s*\(.*?\)", "", groupe).strip()) if groupe.isupper() else groupe
+        nom = _titre(enseigne) if enseigne else (groupe if (res.get("nombre_etablissements_ouverts") or 1) == 1
+                                                 else f"{court} – {_titre(e.get('libelle_commune') or '')}")
+        if Compte.objects.filter(siret=siret).exists() or _existe("", nom):
+            ex.ignores += 1
+            continue
+        tranche = e.get("tranche_effectif_salarie")
+        local = {**res, "nom_complet": nom, "siege": {**e, "departement": e.get("departement") or cp[:2]},
+                 "tranche_effectif_salarie": tranche if regles.TRANCHES.get(tranche or "") else None}
+        c = _creer_depuis_sirene(local, r, ex)
+        if c:
+            c.adresse = _titre(e.get("adresse") or "")[:255]
+            c.effectif_connu = bool(regles.TRANCHES.get(tranche or ""))
+            c.save(update_fields=["adresse", "effectif_connu"])
+            if nom != groupe:
+                Activite.objects.create(compte=c, type="systeme", texte=f"Établissement de {groupe} (SIREN {res.get('siren', '')}).")
+
+
 # ------------------------------------------------------------------ sources
 
 
@@ -166,6 +204,11 @@ def chercher_sirene(r: RechercheAuto, ex: ExecutionRecherche) -> None:
         time.sleep(PAUSE)
         resultats = data.get("results", [])
         for res in resultats:
+            if r.par_etablissement:
+                _etablissements_locaux(res, r, ex)
+                if ex.crees >= r.max_par_nuit:
+                    break
+                continue
             ex.examines += 1
             if not _filtre_entreprise(res, r) or _existe(res.get("siren", ""), res.get("nom_complet", "")):
                 ex.ignores += 1
