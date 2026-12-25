@@ -9,7 +9,10 @@ Sources :
 - bodacc     : annonces BODACC de création d'établissement — signal « nouvel établissement » ;
 - georisques : installations classées (ICPE) — sites industriels à fort besoin incendie / évacuation ;
 - francetravail : offres d'emploi (recrutements QSE ou en nombre) ;
-- labonneboite : entreprises à fort potentiel d'embauche dans les 6 mois (France Travail), par métier ROME et par département.
+- labonneboite : entreprises à fort potentiel d'embauche dans les 6 mois (France Travail), par métier ROME et par département ;
+- finess : fichier national des établissements sanitaires et médico-sociaux (EHPAD, foyers, MAS, IME, hôpitaux…), avec le
+  standard téléphonique publié ; signal « nouvel établissement » pour une ouverture de moins d'un an ;
+- jumeaux : entreprises de même activité que vos clients actuels, dans leurs départements (annuaire officiel).
 
 Les réponses de BODACC et de Géorisques sont lues de façon tolérante (plusieurs noms de champs possibles) :
 une source qui change de format est signalée dans le journal, sans bloquer les autres.
@@ -32,6 +35,16 @@ from .sirene import URL as URL_SIRENE, appliquer as appliquer_sirene
 from .texte import normaliser
 
 log = logging.getLogger("prospection.recherche")
+
+URL_FINESS = "https://github.com/Irreductix/referentiels-sante/releases/download/donnees-du-mois/finess-etablissements.csv"
+# Catégories FINESS retenues par défaut : hébergement ou personnel nombreux. Valeur : (libellé court, ERP).
+CATEGORIES_FINESS = {
+    "500": ("EHPAD", True), "202": ("Résidence autonomie", True), "255": ("MAS", True), "448": ("EAM", True), "449": ("EANM", True),
+    "382": ("Foyer de vie", True), "252": ("Foyer d'hébergement", True), "183": ("IME", True), "186": ("ITEP", True),
+    "177": ("MECS", True), "214": ("CHRS", True), "246": ("ESAT", False), "355": ("Centre hospitalier", True),
+    "365": ("Clinique", True), "109": ("SSR", True), "362": ("Soins longue durée", True), "292": ("Centre hospitalier spécialisé", True),
+}
+FINESS_MAX_JOURS = 28  # le fichier est republié chaque mois
 
 URL_BODACC = "https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records"
 URL_GEORISQUES = "https://georisques.gouv.fr/api/v1/installations_classees"
@@ -422,8 +435,129 @@ def chercher_labonneboite(r: RechercheAuto, ex: ExecutionRecherche) -> None:
         _creer_depuis_sirene(res, r, ex, signal)
 
 
+# ------------------------------------------------------------------ FINESS (sanitaire et médico-social)
+
+
+def fichier_finess(client=None):
+    """Copie locale du fichier FINESS, téléchargée au plus une fois par mois (environ 140 Mo)."""
+    from pathlib import Path
+
+    import httpx
+    from django.conf import settings
+    chemin = Path(settings.BASE_DIR) / "cache" / "finess-etablissements.csv"
+    if chemin.exists() and (time.time() - chemin.stat().st_mtime) < FINESS_MAX_JOURS * 86400:
+        return chemin
+    chemin.parent.mkdir(exist_ok=True)
+    tmp = chemin.with_suffix(".part")
+    client = client or httpx.Client(timeout=httpx.Timeout(120.0, connect=15.0), follow_redirects=True)
+    with client.stream("GET", URL_FINESS) as rep:
+        rep.raise_for_status()
+        with open(tmp, "wb") as f:
+            for bloc in rep.iter_bytes(1 << 20):
+                f.write(bloc)
+    tmp.replace(chemin)
+    return chemin
+
+
+def lignes_finess(chemin, departements: list[str], categories: list[str]):
+    import csv
+    with open(chemin, encoding="utf-8-sig", newline="") as f:
+        for x in csv.DictReader(f, delimiter=";"):
+            if x.get("etat") == "A" and x.get("categorie") in categories and (x.get("departement") or "") in departements:
+                yield x
+
+
+def _date_iso(v: str) -> date | None:
+    try:
+        return date.fromisoformat((v or "")[:10])
+    except ValueError:
+        return None
+
+
+def chercher_finess(r: RechercheAuto, ex: ExecutionRecherche, chemin=None) -> None:
+    from .coordonnees import format_tel
+    from .rgpd import est_oppose
+    from .sirene import _titre
+    from ..models import Contact
+    deps = r.liste_departements()
+    if not deps:
+        raise ValueError("Indiquez les départements à couvrir : le fichier FINESS compte plus de 100 000 établissements.")
+    categories = re.findall(r"\b\d{3}\b", r.mots_cles or "") or list(CATEGORIES_FINESS)
+    chemin = chemin or fichier_finess()
+    for x in lignes_finess(chemin, deps, categories):
+        ex.examines += 1
+        siret = re.sub(r"\D", "", x.get("siret") or "")
+        siret = siret if len(siret) == 14 else ""
+        nom = _titre(x.get("nom_long") or x.get("nom_court") or "")
+        if not nom or (siret and Compte.objects.filter(siret=siret).exists()) or _existe("", nom):
+            ex.ignores += 1
+            continue
+        libelle, erp = CATEGORIES_FINESS.get(x["categorie"], (x.get("categorie_libelle", ""), True))
+        try:
+            lat, lon = float(x.get("latitude") or ""), float(x.get("longitude") or "")
+        except ValueError:
+            lat = lon = None
+        c = Compte(nom=nom[:255], siret=siret, siren=siret[:9], adresse=_titre(x.get("adresse_ligne_4") or "")[:255],
+                   code_postal=(x.get("code_postal") or "")[:5], ville=_titre(x.get("commune_acheminement") or ""),
+                   departement=x.get("departement") or "", latitude=lat, longitude=lon, naf=(x.get("ej_code_ape") or "")[:6],
+                   segment=r.segment or "sante", erp=erp, statut="À qualifier", source=f"Recherche auto : {r.nom}")
+        c.save()
+        tel, mail = format_tel(x.get("telephone") or ""), (x.get("courriel") or "").strip().lower()
+        if mail and est_oppose(mail):
+            mail = ""
+        if tel or mail:
+            Contact.objects.create(compte=c, nom="Standard", fonction="Accueil", role="standard", telephone=tel,
+                                   email=mail, statut_email="probable" if mail else "absent")
+        ouverture = _date_iso(x.get("date_ouverture"))
+        if ouverture and ouverture >= timezone.localdate() - timedelta(days=365):
+            Signal.objects.create(compte=c, type="site", texte=f"{libelle} ouvert le {ouverture:%d/%m/%Y} (FINESS)", source="FINESS",
+                                  date_signal=ouverture)
+            ex.signaux += 1
+        recalculer(c)
+        if not _garder(c, r):
+            c.delete()
+            ex.ignores += 1
+            continue
+        gestionnaire = _titre(x.get("ej_denomination") or "")
+        Activite.objects.create(compte=c, type="systeme", texte=f"Trouvé dans FINESS : {x.get('categorie_libelle') or libelle}"
+                                + (f", géré par {gestionnaire}" if gestionnaire else "") + f" (n° FINESS {x.get('finess_et')}).")
+        ex.crees += 1
+        ex.comptes.add(c)
+        if ex.crees >= r.max_par_nuit:
+            break
+
+
+# ------------------------------------------------------------------ jumeaux de vos clients
+
+
+def profil_clients() -> dict:
+    """Activités (NAF) et départements de vos clients actuels."""
+    from collections import Counter
+
+    from django.db.models import Q
+    clients = Compte.objects.filter(Q(est_client=True) | Q(statut="Client")).exclude(naf="")
+    nafs = Counter(c.naf for c in clients)
+    return {"nafs": [n for n, _ in nafs.most_common(12)], "departements": sorted({c.departement for c in clients if c.departement}),
+            "par_naf": {n: [c.nom for c in clients if c.naf == n][:3] for n in nafs}}
+
+
+def chercher_jumeaux(r: RechercheAuto, ex: ExecutionRecherche) -> None:
+    prof = profil_clients()
+    if not prof["nafs"]:
+        raise ValueError("Aucun client avec un code d'activité (NAF) : rapprochez vos fiches clients de l'annuaire, puis relancez.")
+    if not r.codes_naf.strip():  # en mémoire seulement : la recherche suit vos clients au fil du temps
+        r.codes_naf = "\n".join(prof["nafs"])
+    if not r.departements.strip():
+        r.departements = ",".join(prof["departements"])
+    chercher_sirene(r, ex)
+    for c in ex.comptes.all():
+        modeles = prof["par_naf"].get(c.naf)
+        if modeles:
+            Activite.objects.create(compte=c, type="systeme", texte=f"Même activité que vos clients : {', '.join(modeles)}.")
+
+
 SOURCES = {"sirene": chercher_sirene, "bodacc": chercher_bodacc, "georisques": chercher_georisques, "francetravail": chercher_francetravail,
-           "labonneboite": chercher_labonneboite}
+           "labonneboite": chercher_labonneboite, "finess": chercher_finess, "jumeaux": chercher_jumeaux}
 
 
 def executer(r: RechercheAuto) -> ExecutionRecherche:

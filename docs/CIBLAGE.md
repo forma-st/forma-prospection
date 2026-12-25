@@ -71,3 +71,29 @@ L'outil affiche chaque mois la priorité dans *Ma journée*, et chaque recherche
 - Le taux de réponse et de rendez-vous par segment et par recherche automatique (menu *Statistiques*, rendement des sources).
 - Le segment des marchés gagnés par FORMA'ST, pour recalibrer les poids du score (*Paramètres*).
 - Le mois des signatures, pour confirmer le calendrier ci-dessus.
+
+## 6. Sources de prospects et méthodes (décembre 2026)
+
+Sources automatiques (Prospection > Recherches automatiques), toutes gratuites :
+
+| Source | Ce qu'elle trouve | Pourquoi c'est utile pour FORMA'ST |
+|---|---|---|
+| Annuaire des entreprises | Entreprises par activité, effectif et département | Cible de base |
+| BODACC | Créations d'établissements | Nouveau site : sécurité incendie et SST à organiser |
+| Géorisques | Sites ICPE | Obligations fortes, exercices d'évacuation |
+| France Travail, La Bonne Boîte | Entreprises qui recrutent | Nouveaux salariés à former |
+| **FINESS** (nouveau) | EHPAD, foyers, MAS, IME, hôpitaux… avec leur standard | ERP de type J/U, personnel nombreux, manutention des résidents ; signal si ouverture de moins d'un an |
+| **Jumeaux de vos clients** (nouveau) | Même activité que vos clients, dans leurs départements | Ce qui marche déjà chez vous ; la cible suit vos clients au fil du temps |
+
+FINESS : départements obligatoires ; le fichier (environ 140 Mo) est téléchargé une fois par mois dans `cache/`. Pour viser une catégorie, mettez son code dans « Mots-clés » (500 = EHPAD, 255 = MAS, 183 = IME, 246 = ESAT).
+
+Recommandations : trois jours après une formation, une tâche « Demander une recommandation » est créée (une fois par client et par semestre) : avis Google, et le nom d'un contact qui aurait les mêmes obligations. Rien n'est envoyé automatiquement.
+
+Pistes non automatisées, à mener à la main :
+
+- prescripteurs : experts-comptables, services de prévention et de santé au travail, OPCO, courtiers en assurance, installateurs d'extincteurs, bureaux de contrôle. Un partenaire bien choisi vaut des dizaines de prospects ;
+- vente croisée aux clients : un client SST a souvent besoin d'incendie ou de gestes et postures ;
+- recyclages MAC SST à échéance (déjà suivis par l'historique des formations) ;
+- contenus utiles sur le site (calcul du nombre de SST obligatoire, check-list incendie) pour être trouvé par les entreprises qui cherchent.
+
+Jamais : achat de fichiers nominatifs, automatisation de LinkedIn, adresses personnelles devinées.

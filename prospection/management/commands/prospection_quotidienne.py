@@ -2,6 +2,7 @@
 
 - reprise des prospects « Pas maintenant » arrivés à leur date ;
 - relances des formations arrivées à échéance (tâches + signal MAC SST) ;
+- demandes de recommandation aux clients formés récemment ;
 - recalcul de tous les scores (les signaux perdent de la valeur avec le temps) ;
 - option --sirene : rapprochement avec l'annuaire des fiches jamais rapprochées (50 max par jour).
 """
@@ -10,7 +11,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from prospection.models import Activite, Compte, HistoriqueFormation, Tache
-from prospection.services import sirene
+from prospection.services import recommandations, sirene
 from prospection.services.scoring import recalculer_tout
 
 
@@ -36,10 +37,11 @@ class Command(BaseCommand):
             if h.etat != "ok":
                 creer_relance(h)
                 relances += 1
+        recos = recommandations.creer_demandes(aujourd_hui)
         rapproches = 0
         if opts["sirene"]:
             for c in Compte.objects.filter(siren="", sirene_le__isnull=True).exclude(statut__in=["Écarté", "Opposé"])[:50]:
                 ok, _ = sirene.rapprocher(c)
                 rapproches += ok
         n = recalculer_tout()
-        self.stdout.write(f"{reprises} reprises, {relances} relances, {rapproches} fiches rapprochées, {n} scores recalculés.")
+        self.stdout.write(f"{reprises} reprises, {relances} relances, {recos} demandes de recommandation, {rapproches} fiches rapprochées, {n} scores recalculés.")

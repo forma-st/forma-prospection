@@ -580,7 +580,7 @@ class RechercheAutomatique(TestCase):
         self.assertTrue(recherche.correspond_naf("10.13A", ["10"]))
         self.assertFalse(recherche.correspond_naf("20.16Z", ["10", "52.10B"]))
         self.assertEqual(recherche.section_de("22"), "C")
-        self.assertEqual(RechercheAuto.objects.count(), 13)
+        self.assertEqual(RechercheAuto.objects.count(), 15)  # 13 de départ + FINESS et jumeaux des clients
 
     def test_sirene_filtre_et_dedoublonne(self):
         page = {"results": [entreprise("111111118", "ENTREPOTS DU NORD"), entreprise("222222226", "FERMEE SA", etat="C"),
@@ -1769,3 +1769,108 @@ class SignatureFormulaire(TestCase):
         self.assertContains(r, "Matthieu Landon")
         self.assertNotContains(r, "[Prénom Nom]</textarea")
         self.assertNotContains(r, "[Téléphone]</textarea")
+
+
+from .services import recommandations  # noqa: E402
+
+ENTETE_FINESS = ("finess_et;nom_court;nom_long;siret;categorie;categorie_libelle;etat;date_ouverture;code_postal;commune_acheminement;"
+                 "departement;adresse_ligne_4;latitude;longitude;telephone;courriel;ej_denomination;ej_code_ape")
+
+
+class SourceFiness(TestCase):
+    def setUp(self):
+        import tempfile
+        recent = (timezone.localdate() - timedelta(days=60)).isoformat()
+        lignes = [ENTETE_FINESS,
+                  f"950000001;EHPAD LES TILLEULS;EHPAD LES TILLEULS;77220148900022;500;Etablissement d'hébergement pour personnes âgées dépendantes;A;{recent};95000;CERGY;95;2 RUE DES TILLEULS;49.03;2.06;0130303030;;ASSOCIATION LES TILLEULS;87.10A",
+                  "950000002;PHARMACIE;PHARMACIE CENTRALE;;620;Pharmacie d'Officine;A;2001-01-01;95000;CERGY;95;;;;0130000000;;X;47.73Z",
+                  "750000003;EHPAD PARIS;EHPAD PARIS;;500;EHPAD;A;2001-01-01;75001;PARIS;75;;;;0140000000;;X;87.10A",
+                  "950000004;MAS FERMEE;MAS FERMEE;;255;MAS;F;2001-01-01;95100;ARGENTEUIL;95;;;;0130000001;;X;87.20A",
+                  "950000005;FOYER DE VIE LES PINS;FOYER DE VIE LES PINS;;382;Foyer de Vie;A;2001-01-01;95100;ARGENTEUIL;95;;;;;accueil@pins.example;X;87.20A"]
+        self.f = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8-sig")
+        self.f.write("\n".join(lignes))
+        self.f.close()
+        self.r = RechercheAuto.objects.create(nom="FINESS 95", source="finess", departements="95", palier_min="B")
+
+    def test_cree_les_etablissements_avec_standard_et_signal(self):
+        ex = ExecutionRecherche.objects.create(recherche=self.r)
+        recherche.chercher_finess(self.r, ex, chemin=self.f.name)
+        self.assertEqual((ex.examines, ex.crees, ex.signaux), (2, 2, 1))
+        e = Compte.objects.get(nom="Ehpad les Tilleuls")
+        self.assertEqual((e.siren, e.segment, e.erp, e.departement, e.statut), ("772201489", "sante", True, "95", "À qualifier"))
+        self.assertEqual(e.contacts.get(role="standard").telephone, "01 30 30 30 30")
+        self.assertTrue(e.signaux.filter(type="site").exists())
+        self.assertTrue(e.activites.filter(texte__contains="géré par Association les Tilleuls").exists())
+        self.assertEqual(Compte.objects.get(nom__startswith="Foyer").contacts.get().email, "accueil@pins.example")
+        ex2 = ExecutionRecherche.objects.create(recherche=self.r)
+        recherche.chercher_finess(self.r, ex2, chemin=self.f.name)  # pas de doublon au passage suivant
+        self.assertEqual(ex2.crees, 0)
+
+    def test_categories_choisies_et_opposition(self):
+        Opposition.objects.create(valeur="@pins.example")
+        self.r.mots_cles = "382"
+        ex = ExecutionRecherche.objects.create(recherche=self.r)
+        recherche.chercher_finess(self.r, ex, chemin=self.f.name)
+        self.assertEqual(ex.crees, 1)
+        self.assertEqual(Compte.objects.get().contacts.count(), 0)  # e-mail opposé : pas de contact
+
+    def test_departements_obligatoires(self):
+        self.r.departements = ""
+        ex = recherche.executer(self.r)
+        self.assertIn("départements", ex.erreur)
+
+    def test_fichier_en_cache(self):
+        from django.conf import settings
+        from pathlib import Path
+        chemin = Path(settings.BASE_DIR) / "cache" / "finess-etablissements.csv"
+        existait = chemin.exists()
+        if not existait:
+            chemin.parent.mkdir(exist_ok=True)
+            chemin.write_text(ENTETE_FINESS)
+        try:
+            client = mock.Mock()
+            self.assertEqual(recherche.fichier_finess(client), chemin)
+            client.stream.assert_not_called()  # moins d'un mois : pas de nouveau téléchargement
+        finally:
+            if not existait:
+                chemin.unlink()
+
+
+class SourceJumeaux(TestCase):
+    def test_cherche_les_activites_et_departements_des_clients(self):
+        Compte.objects.create(nom="Ehpad Client", naf="87.10A", departement="95", est_client=True)
+        r = RechercheAuto.objects.create(nom="Jumeaux", source="jumeaux", effectif_min=20, palier_min="C")
+        res = {"siren": "123456789", "nom_complet": "EHPAD JUMEAU", "activite_principale": "87.10A", "tranche_effectif_salarie": "21",
+               "etat_administratif": "A", "nombre_etablissements_ouverts": 1,
+               "siege": {"code_postal": "95300", "departement": "95", "libelle_commune": "PONTOISE", "siret": "12345678900011"}}
+        with mock.patch.object(recherche, "get_json", return_value={"results": [res], "total_pages": 1}) as gj, mock.patch.object(recherche.time, "sleep"):
+            ex = recherche.executer(r)
+        params = gj.call_args.kwargs["params"]
+        self.assertEqual((params["activite_principale"], params["departement"]), ("87.10A", "95"))
+        self.assertEqual(ex.crees, 1)
+        self.assertTrue(Compte.objects.get(siren="123456789").activites.filter(texte__contains="Ehpad Client").exists())
+        r.refresh_from_db()
+        self.assertEqual(r.codes_naf, "")  # la cible suit les clients, rien n'est figé
+
+    def test_sans_client(self):
+        r = RechercheAuto.objects.create(nom="Jumeaux", source="jumeaux")
+        self.assertIn("Aucun client", recherche.executer(r).erreur)
+
+
+class DemandesRecommandation(TestCase):
+    def test_apres_la_formation_une_seule_fois(self):
+        c = vexin()
+        aujourd_hui = timezone.localdate()
+        HistoriqueFormation.objects.create(compte=c, nom_client=c.nom, prestation="SST", date_session=aujourd_hui - timedelta(days=5))
+        HistoriqueFormation.objects.create(compte=c, nom_client=c.nom, prestation="incendie", date_session=aujourd_hui - timedelta(days=4))
+        self.assertEqual(recommandations.creer_demandes(aujourd_hui), 1)
+        self.assertEqual(recommandations.creer_demandes(aujourd_hui), 0)
+        t = Tache.objects.get(origine="Recommandation")
+        self.assertIn("avis Google", t.titre)
+
+    def test_trop_tot_ou_trop_tard(self):
+        c = vexin()
+        aujourd_hui = timezone.localdate()
+        HistoriqueFormation.objects.create(compte=c, nom_client=c.nom, prestation="sst", date_session=aujourd_hui - timedelta(days=1))
+        HistoriqueFormation.objects.create(compte=c, nom_client=c.nom, prestation="sst", date_session=aujourd_hui - timedelta(days=60))
+        self.assertEqual(recommandations.creer_demandes(aujourd_hui), 0)
