@@ -27,7 +27,7 @@ SYNONYMES = {
     "email_standard": r"mail.*(standard|g[ée]n[ée]rique|accueil)|(standard|g[ée]n[ée]rique).*mail",
     "remarques": r"remarque|commentaire|historique|suivi|[ée]changes",
     "segment": r"segment|secteur",
-    "statut": r"^statut",
+    "statut": r"^statut\s*$|^[ée]tat$",
     "adresse": r"^adresse(?!.*mail)|^rue|^voie",
     "nom": r"raison|soci[ée]t[ée]|entreprise|company|denomination",
     "siret": r"siret|siren",
@@ -36,7 +36,7 @@ SYNONYMES = {
     "naf": r"naf|ape",
     "effectif": r"effectif|salari|employ",
     "prenom": r"pr[ée]nom|first",
-    "contact": r"^contact|nom.{0,4}contact|interlocuteur|^nom$|last",
+    "contact": r"^(?!.*(mail|t[ée]l|phone|portable|poste|job|fonction|pr[ée]nom|civilit)).*(contact|interlocuteur)|^nom$|^last",
     "fonction": r"fonction|poste|titre|job",
     "email": r"mail",
     "telephone": r"t[ée]l|phone|portable",
@@ -93,6 +93,10 @@ def lire_fichier(nom: str, contenu: bytes) -> tuple[list[str], list[list[str]]]:
     rows = [r for r in rows if any(c for c in r)]
     if not rows:
         return [], []
+    # Ligne d'en-têtes : la première bien remplie (un export commence parfois par une ligne de titre).
+    plein = max(sum(1 for c in r if c) for r in rows[:10])
+    debut = next(i for i, r in enumerate(rows[:10]) if sum(1 for c in r if c) >= max(2, plein // 2))
+    rows = rows[debut:]
     largeur = len(rows[0])
     return rows[0], [(r + [""] * largeur)[:largeur] for r in rows[1:]]
 
@@ -102,22 +106,43 @@ def deviner_correspondance(entetes: list[str], type_: str = "prospects") -> list
     corr, pris = [], set()
     for h in entetes:
         trouve = ""
+        if re.match(r"(?i)\s*(id|code tiers)\b|.*civilit", h or ""):  # identifiants internes, civilité : ignorés
+            corr.append("")
+            continue
         for champ, motif in syn.items():
             if champ not in pris and re.search(motif, h or "", re.I):
                 trouve = champ
                 break
         corr.append(trouve)
-        if trouve:
+        if trouve and trouve not in ("telephone", "remarques"):  # fixe et portable, plusieurs colonnes de notes
             pris.add(trouve)
     return corr
 
 
 def _ligne(imp: ImportFichier, r: list[str]) -> dict:
+    """Valeurs de la ligne par champ. Plusieurs colonnes sur un même champ : la première remplie l'emporte
+    (une cellule vide n'efface rien) ; les remarques s'ajoutent les unes aux autres."""
     o = {}
     for i, champ in enumerate(imp.correspondance):
-        if champ and i < len(r):
-            o[champ] = r[i].strip()
+        if not champ or i >= len(r):
+            continue
+        v = r[i].strip()
+        if not v:
+            o.setdefault(champ, "")
+        elif champ == "remarques" and o.get(champ):
+            o[champ] = f"{o[champ]}\n{imp.entetes[i]} : {v}"
+        elif not o.get(champ):
+            o[champ] = v
     return o
+
+
+def apercu_colonnes(imp: ImportFichier) -> list[tuple[str, int]]:
+    """Par colonne : premier exemple rempli et nombre de lignes remplies, pour choisir la correspondance à coup sûr."""
+    res = []
+    for i in range(len(imp.entetes)):
+        valeurs = [r[i].strip() for r in imp.lignes if i < len(r) and r[i].strip()]
+        res.append((valeurs[0][:60] if valeurs else "", len(valeurs)))
+    return res
 
 
 def _entier(v: str, defaut: int = 0) -> int:
@@ -153,7 +178,7 @@ def analyser(imp: ImportFichier) -> list[dict]:
             etat, classe, note = "À vérifier", "warn", "SIRET invalide : rapprochement avec l'annuaire par nom et commune"
         elif email and email.split("@")[-1].startswith(regles.DOMAINES_PERSONNELS):
             etat, classe, note = "À vérifier", "warn", "e-mail personnel : à remplacer par une adresse professionnelle"
-        elif not (o.get("contact") or o.get("prenom")):
+        elif not (o.get("contact") or o.get("prenom") or email):
             etat, classe, note = "Nouveau", "info", "sans contact : à enrichir"
         vus.add(n)
         resultats.append({"donnees": o, "etat": etat, "classe": classe, "note": note, "doublon_id": doublon.pk if doublon else None})
@@ -172,9 +197,24 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
         valide = luhn(siret)
         if x["doublon_id"]:
             c = Compte.objects.get(pk=x["doublon_id"])
-            if o.get("adresse") and not c.adresse:
-                c.adresse = o["adresse"][:255]
-                c.save(update_fields=["adresse"])
+            adresse, cp, ville = _adresse(o.get("adresse", ""), o.get("code_postal", ""), o.get("ville", ""))
+            naf = o.get("naf", "").replace(" ", "")
+            if re.fullmatch(r"\d{4}[A-Z]", naf):
+                naf = naf[:2] + "." + naf[2:]
+            nouveaux = {"adresse": adresse[:255], "code_postal": cp[:5], "ville": ville, "naf": naf,
+                        "site_web": o.get("site_web", "") if o.get("site_web", "").startswith("http") else "",
+                        "siren": siret[:9] if valide else "", "siret": siret if valide and len(siret) == 14 else ""}
+            champs = [k for k, v in nouveaux.items() if v and not getattr(c, k)]  # on complète, on n'écrase jamais
+            for k in champs:
+                setattr(c, k, nouveaux[k])
+            if _entier(o.get("effectif", "")) and not c.effectif_connu:
+                c.effectif, c.effectif_connu = _entier(o["effectif"]), True
+                champs += ["effectif", "effectif_connu"]
+            if champs:
+                if "code_postal" in champs and not c.departement:
+                    c.departement = c.code_postal[:2]
+                    champs.append("departement")
+                c.save(update_fields=champs)
             completes += 1
         else:
             nom = o.get("nom", "")
@@ -187,9 +227,10 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
             statut = o.get("statut", "").strip()
             if statut not in regles.STATUTS or statut in ("Opposé", "Client"):
                 statut = "À qualifier" if x["etat"] == "À vérifier" else "Nouveau"
+            adresse, cp, ville = _adresse(o.get("adresse", ""), o.get("code_postal", ""), o.get("ville", ""))
             c = Compte(
-                nom=nom, adresse=o.get("adresse", "")[:255], siret=siret if valide and len(siret) == 14 else "", siren=siret[:9] if valide else "",
-                code_postal=o.get("code_postal", "")[:5], ville=o.get("ville", ""), naf=naf, segment=segment,
+                nom=nom, adresse=adresse[:255], siret=siret if valide and len(siret) == 14 else "", siren=siret[:9] if valide else "",
+                code_postal=cp[:5], ville=ville, naf=naf, segment=segment,
                 effectif=_entier(o.get("effectif", ""), 20) or 20, effectif_connu=bool(_entier(o.get("effectif", ""))), site_web=o.get("site_web", "") if o.get("site_web", "").startswith("http") else "",
                 statut=statut, source=f"Import {imp.nom_fichier}", import_fichier=imp,
             )
@@ -215,6 +256,8 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
                     email="" if perso else email, statut_email="probable" if email and not perso else "absent",
                     telephone=o.get("telephone", ""), linkedin_url=o.get("linkedin", "") if o.get("linkedin", "").startswith("http") else "",
                 )
+        elif o.get("email", "").strip() and "@" in o["email"]:
+            _sans_nom(c, o.get("email", ""), o.get("telephone", ""), o.get("fonction", ""))
         _standard(c, o.get("tel_standard", ""), o.get("email_standard", ""))
         if o.get("remarques", "").strip():
             Activite.objects.create(compte=c, type="note", utilisateur=utilisateur,
@@ -245,6 +288,38 @@ def _segment(v: str) -> str:
         if v and (v == cle or v == normaliser(d["libelle"]) or v == normaliser(d["libelle"]).split(" ")[0]):
             return cle
     return ""
+
+
+def _adresse(adresse: str, cp: str, ville: str) -> tuple[str, str, str]:
+    """« 15 rue X, 91590 LA FERTE-ALAIS » : code postal et commune repris de l'adresse quand leurs colonnes sont vides."""
+    adresse = re.sub(r"(?i)[,\s]+france$", "", adresse.strip())
+    cp, ville = cp.strip(), ville.strip()
+    m = re.search(r",?\s*\b(\d{5})\s+([^,\d][^,]*)$", adresse)
+    if m and not cp:
+        cp, ville = m.group(1), ville or m.group(2).strip()
+        adresse = adresse[:m.start()].strip(" ,")
+    if ville.isupper():
+        from .sirene import _titre
+        ville = _titre(ville)
+    return adresse, cp, ville
+
+
+def _sans_nom(c: Compte, email: str, tel: str, fonction: str) -> None:
+    """E-mail fourni sans nom de personne : adresse générique (contact@, accueil@…) sur le standard, sinon un contact
+    « à identifier » qui garde l'adresse. Le nom n'est jamais deviné à partir de l'e-mail."""
+    from .coordonnees import _adresse_de_service, mots_du_nom
+    email = email.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", email) or est_oppose(email):
+        return
+    if email.split("@")[-1].startswith(regles.DOMAINES_PERSONNELS) and not _adresse_de_service(email.split("@")[0], mots_du_nom(c.nom)):
+        return
+    if any(k.email.lower() == email for k in c.contacts.all()):
+        return
+    if _adresse_de_service(email.split("@")[0], mots_du_nom(c.nom)):
+        _standard(c, tel, email)
+        return
+    Contact.objects.create(compte=c, nom="À identifier", fonction=fonction.strip(), role="utilisateur", email=email,
+                           statut_email="probable", telephone=tel.strip())
 
 
 def _standard(c: Compte, tel: str, email: str) -> None:

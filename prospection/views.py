@@ -412,8 +412,10 @@ def import_detail(request, pk):
     cpt = {}
     for x in analyse:
         cpt[x["etat"]] = cpt.get(x["etat"], 0) + 1
-    exemple = imp.lignes[0] if imp.lignes else []
-    colonnes = [(i, h, imp.correspondance[i] if i < len(imp.correspondance) else "", exemple[i] if i < len(exemple) else "") for i, h in enumerate(imp.entetes)]
+    apercu = imports.apercu_colonnes(imp)
+    colonnes = [(i, h, imp.correspondance[i] if i < len(imp.correspondance) else "",
+                 f"{apercu[i][0]} · {apercu[i][1]} / {len(imp.lignes)} remplie{'s' if apercu[i][1] > 1 else ''}" if apercu[i][1] else "colonne vide")
+                for i, h in enumerate(imp.entetes)]
     a_importer = sum(1 for x in analyse if x["etat"] in ("Nouveau", "À vérifier")) if imp.type == "prospects" else len(imp.lignes)
     return render(request, "prospection/import_detail.html", _ctx(
         request, imp=imp, champs=champs.items(), colonnes=colonnes, analyse=analyse[:300], compteurs=cpt, a_importer=a_importer,

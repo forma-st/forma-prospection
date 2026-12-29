@@ -96,6 +96,7 @@ def traiter(maximum: int = 40, budget_s: float = 200) -> dict:
         # réservation : la fiche sort de la file avant la recherche, même en cas d'erreur
         if not Compte.objects.filter(pk=c.pk, enrichir_demande_le__isnull=False).update(enrichir_demande_le=None):
             continue
+        c.enrichir_demande_le = None  # sinon la sauvegarde de la fiche en fin de recherche la remet dans la file
         bilan["examines"] += 1
         try:
             if traiter_une(c, client):
@@ -145,5 +146,5 @@ def bilan_comptes(qs) -> dict:
         "recherches": qs.filter(coordonnees_le__isnull=False).count(),
         "avec_tel": qs.filter(actifs, contacts__telephone__gt="").distinct().count(),
         "avec_email": qs.filter(actifs, contacts__email__gt="").distinct().count(),
-        "avec_personne": qs.filter(actifs, ~Q(contacts__role="standard")).distinct().count(),
+        "avec_personne": qs.filter(actifs, ~Q(contacts__role="standard") & ~Q(contacts__nom="À identifier")).distinct().count(),
     }

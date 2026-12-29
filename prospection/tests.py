@@ -2212,3 +2212,71 @@ class EtatRechercheCoordonnees(TestCase):
         page = self.client.get(f"/prospection/campagnes/{camp.pk}/")
         self.assertContains(page, "le traitement automatique ne semble pas tourner")
         self.assertContains(page, "Traiter 5 fiches maintenant")
+
+
+@override_settings(ENRICHIR_EN_ARRIERE_PLAN=False)
+class FileCoordonnees(TestCase):
+    def test_une_fiche_traitee_sort_de_la_file(self):
+        """Régression : la sauvegarde de la fiche en fin de recherche la remettait dans la file, en tête."""
+        from .services import coordonnees, enrichissement
+        a = Compte.objects.create(nom="Camping A", siren="111111111", enrichir_demande_le=timezone.now() - timedelta(hours=2))
+        b = Compte.objects.create(nom="Camping B", siren="222222222", enrichir_demande_le=timezone.now() - timedelta(hours=1))
+
+        def enrichir(c, utilisateur=None, client=None):
+            c.coordonnees_le = timezone.now()
+            c.save()
+            return []
+        with mock.patch.object(coordonnees, "enrichir", side_effect=enrichir):
+            b1 = enrichissement.traiter(maximum=1)
+            b2 = enrichissement.traiter(maximum=1)
+        a.refresh_from_db()
+        b.refresh_from_db()
+        self.assertIsNone(a.enrichir_demande_le)
+        self.assertIsNone(b.enrichir_demande_le)  # la deuxième fiche a bien été traitée à son tour
+        self.assertEqual((b1["restants"], b2["restants"]), (1, 0))
+
+
+class ImportExportCRM(TestCase):
+    """Export d'un autre logiciel : ligne de titre, colonnes « Contact … », adresse complète, e-mails sans nom."""
+
+    def test_fichier_avec_titre_et_emails_sans_nom(self):
+        import csv as _csv, io as _io
+        f = _io.StringIO()
+        w = _csv.writer(f, delimiter=";")
+        w.writerow(["template_import_contacts"] + [""] * 9)
+        w.writerow(["Id de la société", "Société", "Rue", "Ville", "Code postal", "Siret", "Contact Civilité", "Contact Prénom", "Contact Nom", "Contact Email"])
+        w.writerow(["", "EHPAD LES GENETS", "6 RUE CLEMENCEAU, 28120 ILLIERS-COMBRAY, FRANCE", "", "", "", "", "", "", "accueil@ehpad-genets.fr"])
+        w.writerow(["", "RESIDENCE DU PARC", "1 rue X, 91000 EVRY", "", "", "", "", "", "", "f.martin@residence-parc.fr"])
+        w.writerow(["", "FOYER DES LILAS", "2 rue Y, 91000 EVRY", "", "", "", "Mme", "Claire", "Durand", "c.durand@lilas.fr"])
+        e, lignes = imports.lire_fichier("export.csv", f.getvalue().encode("utf-8"))
+        corr = imports.deviner_correspondance(e)
+        self.assertEqual(dict((h, c) for h, c in zip(e, corr) if c), {"Société": "nom", "Rue": "adresse", "Ville": "ville", "Code postal": "code_postal",
+                                                                       "Siret": "siret", "Contact Prénom": "prenom", "Contact Nom": "contact", "Contact Email": "email"})
+        imp = ImportFichier.objects.create(nom_fichier="export.csv", type="prospects", entetes=e, lignes=lignes, correspondance=corr)
+        imports.appliquer(imp)
+        g = Compte.objects.get(nom="Ehpad Les Genets")
+        self.assertEqual((g.adresse, g.code_postal, g.ville), ("6 RUE CLEMENCEAU", "28120", "Illiers-Combray"))
+        self.assertEqual(g.contacts.get().role, "standard")
+        p = Compte.objects.get(nom="Residence Du Parc").contacts.get()
+        self.assertEqual((p.nom, p.email), ("À identifier", "f.martin@residence-parc.fr"))  # le nom n'est pas deviné
+        self.assertEqual(Compte.objects.get(nom="Foyer Des Lilas").contacts.get().nom_complet, "Claire Durand")
+
+
+class CorrespondanceManuelle(TestCase):
+    def test_plusieurs_colonnes_et_doublon_complete(self):
+        existant = Compte.objects.create(nom="Ehpad Les Tilleuls", code_postal="")
+        e = ["Établissement", "Tél fixe", "Tél portable", "Note 1", "Note 2", "Adresse", "Site", "Nom contact", "Mail"]
+        lignes = [["EHPAD LES TILLEULS", "", "06 11 22 33 44", "Rappeler en mars", "Budget voté", "3 rue A, 95000 CERGY", "https://tilleuls.fr", "Paul Martin", "p.martin@tilleuls.fr"]]
+        corr = ["nom", "telephone", "telephone", "remarques", "remarques", "adresse", "site_web", "contact", "email"]
+        imp = ImportFichier.objects.create(nom_fichier="m.csv", type="prospects", entetes=e, lignes=lignes, correspondance=corr)
+        self.assertEqual(imports._ligne(imp, lignes[0])["telephone"], "06 11 22 33 44")  # la cellule vide n'efface rien
+        imports.appliquer(imp)
+        existant.refresh_from_db()
+        self.assertEqual((existant.code_postal, existant.ville, existant.site_web, existant.departement), ("95000", "Cergy", "https://tilleuls.fr", "95"))
+        k = existant.contacts.get()
+        self.assertEqual((k.nom_complet, k.telephone, k.email), ("Paul Martin", "06 11 22 33 44", "p.martin@tilleuls.fr"))
+        self.assertTrue(existant.activites.filter(texte__contains="Note 2 : Budget voté").exists())
+        self.assertEqual(imports.apercu_colonnes(imp)[1], ("", 0))
+
+    def test_statut_client_oui_non_non_mappe(self):
+        self.assertEqual(imports.deviner_correspondance(["Statut Client", "Statut"]), ["", "statut"])
