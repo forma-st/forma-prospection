@@ -2180,3 +2180,35 @@ class EmailsDeService(TestCase):
     def test_generiques_toujours_gardes(self):
         _, mails = coordonnees.extraire("contact@usine.fr info@usine.fr paul.durand@usine.fr", "usine.fr", "Usine Martin")
         self.assertEqual(mails, ["contact@usine.fr", "info@usine.fr"])
+
+
+@override_settings(ENRICHIR_EN_ARRIERE_PLAN=False)
+class EtatRechercheCoordonnees(TestCase):
+    def setUp(self):
+        from .services import enrichissement
+        self.enr = enrichissement
+        self.u = User.objects.create_user("chef", password="x", is_staff=True)
+        self.client.force_login(self.u)
+        import tempfile
+        from pathlib import Path
+        p = mock.patch.object(enrichissement, "ETAT", Path(tempfile.mkdtemp()) / "etat.json")  # n'écrit pas dans le vrai cache
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_traiter_maintenant_et_etat(self):
+        c = Compte.objects.create(nom="Camping des Pins", enrichir_demande_le=timezone.now())
+        with mock.patch.object(self.enr, "traiter_une", side_effect=RuntimeError("site injoignable")):
+            r = self.client.post("/prospection/coordonnees/", {"maintenant": "1", "retour": "/prospection/"}, follow=True)
+        self.assertContains(r, "1 fiche examinée")
+        self.assertContains(r, "site injoignable")
+        e = self.enr.etat()
+        self.assertEqual((e["examines"], e["erreurs"], e["il_y_a_min"]), (1, 1, 0))
+        c.refresh_from_db()
+        self.assertIsNone(c.enrichir_demande_le)
+
+    def test_aucun_passage_signale(self):
+        camp = campagnes.creer("Saison", ["camping"], "85", 3, self.u)
+        Compte.objects.create(nom="Camping A", naf="55.30Z", code_postal="85000", enrichir_demande_le=timezone.now())
+        page = self.client.get(f"/prospection/campagnes/{camp.pk}/")
+        self.assertContains(page, "le traitement automatique ne semble pas tourner")
+        self.assertContains(page, "Traiter 5 fiches maintenant")

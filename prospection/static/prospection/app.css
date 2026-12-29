@@ -754,3 +754,4 @@ details.avance summary{cursor:pointer;font-size:13px;color:var(--muted)}
 .etape-a .f input,.etape-a .f select{width:100%;max-width:640px}
 fieldset.activites{min-width:0} .act{white-space:normal}
 @media (min-width:1100px){.entonnoir{grid-template-columns:repeat(7,1fr)}}
+.etat-coord{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:6px 0}

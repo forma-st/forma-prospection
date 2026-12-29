@@ -26,6 +26,30 @@ from . import coordonnees, sirene
 log = logging.getLogger("prospection.enrichissement")
 
 VERROU = Path(settings.BASE_DIR) / "enrichissement.lock"
+ETAT = Path(settings.BASE_DIR) / "cache" / "enrichissement.json"
+JOURNAL = Path(settings.BASE_DIR) / "logs" / "enrichissement.log"
+
+
+def _noter_etat(bilan: dict, erreur: str = "") -> None:
+    import json
+    try:
+        ETAT.parent.mkdir(exist_ok=True)
+        ETAT.write_text(json.dumps({**bilan, "fin": timezone.now().isoformat(), "derniere_erreur": erreur[:300]}))
+    except OSError as e:
+        log.warning("État de la recherche non enregistré : %s", e)
+
+
+def etat() -> dict:
+    """Dernier passage du traitement : quand, combien, et la dernière erreur. {} si aucun passage enregistré."""
+    import json
+    from datetime import datetime
+    try:
+        d = json.loads(ETAT.read_text())
+        d["fin"] = datetime.fromisoformat(d["fin"])
+        d["il_y_a_min"] = int((timezone.now() - d["fin"]).total_seconds() // 60)
+        return d
+    except (OSError, ValueError, KeyError):
+        return {}
 
 
 def en_attente():
@@ -62,6 +86,7 @@ def traiter_une(c: Compte, client=None) -> list[str]:
 def traiter(maximum: int = 40, budget_s: float = 200) -> dict:
     """Traite la file, les plus anciennes demandes puis les meilleurs scores d'abord, dans la limite du temps donné."""
     bilan = {"examines": 0, "completes": 0, "erreurs": 0, "restants": 0}
+    derniere = ""
     debut = time.monotonic()
     client = coordonnees._client()
     while bilan["examines"] < maximum and time.monotonic() - debut < budget_s:
@@ -77,9 +102,11 @@ def traiter(maximum: int = 40, budget_s: float = 200) -> dict:
                 bilan["completes"] += 1
         except Exception as e:  # site injoignable, annuaire saturé : on passe à la suivante
             bilan["erreurs"] += 1
+            derniere = f"{c.nom} : {e.__class__.__name__} : {e}"
             log.warning("Coordonnées de %s : %s", c, e)
             Compte.objects.filter(pk=c.pk).update(coordonnees_le=timezone.now())
     bilan["restants"] = en_attente().count()
+    _noter_etat(bilan, derniere)
     return bilan
 
 
@@ -99,8 +126,10 @@ def lancer() -> bool:
     if not getattr(settings, "ENRICHIR_EN_ARRIERE_PLAN", True):
         return False
     try:
+        JOURNAL.parent.mkdir(exist_ok=True)
+        sortie = open(JOURNAL, "a")  # trace lisible en cas de panne : logs/enrichissement.log
         subprocess.Popen([sys.executable, str(Path(settings.BASE_DIR) / "manage.py"), "prospection_enrichir"],
-                         cwd=settings.BASE_DIR, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                         cwd=settings.BASE_DIR, stdout=sortie, stderr=sortie, stdin=subprocess.DEVNULL, start_new_session=True)
         return True
     except OSError as e:
         log.warning("Lancement de la recherche impossible : %s", e)

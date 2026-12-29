@@ -11,6 +11,7 @@
   <ol class="etapes">
     {% with k=suite.coord %}<li class="{% if k.total and not k.en_attente and k.recherches == k.total %}fait{% endif %}" id="coordonnees"><div><h3>Compléter les coordonnées</h3>
       {% if k.en_attente %}<p><span class="chip info">En cours</span> Recherche en arrière-plan : {{ k.en_attente }} fiche{{ k.en_attente|pluralize }} sur {{ k.total }} encore à traiter. Comptez quelques secondes par fiche. <a href="{{ request.path }}#coordonnees">Actualiser</a></p>
+      {% include "prospection/_etat_coordonnees.html" with etat=suite.etat_coord retour=request.path %}
       {% elif k.recherches < k.total %}<p>{{ k.total }} fiche{{ k.total|pluralize }}, dont {{ k.recherches }} déjà recherchée{{ k.recherches|pluralize }}. L'outil cherche le SIREN, l'adresse et les dirigeants dans l'annuaire officiel, puis le standard et l'e-mail générique sur le site de l'entreprise.</p>
       <form method="post" action="{% url 'prospection:coordonnees_en_masse' %}">{% csrf_token %}<input type="hidden" name="import" value="{{ imp.pk }}"><input type="hidden" name="retour" value="{{ request.path }}#coordonnees"><button class="btn sec">Rechercher les coordonnées</button></form>
       {% else %}<p>Recherche terminée.</p>{% endif %}

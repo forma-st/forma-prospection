@@ -1,0 +1,7 @@
+<div class="etat-coord small">
+  {% if etat.fin %}<span class="muted">Dernier passage de la recherche : il y a {% if etat.il_y_a_min < 1 %}moins d'une minute{% elif etat.il_y_a_min < 120 %}{{ etat.il_y_a_min }} min{% else %}{{ etat.fin|date:"d/m à H:i" }}{% endif %} · {{ etat.examines }} fiche{{ etat.examines|pluralize }} examinée{{ etat.examines|pluralize }}, {{ etat.completes }} complétée{{ etat.completes|pluralize }}.</span>
+    {% if etat.il_y_a_min > 15 %}<span style="color:var(--warn)">La recherche automatique ne semble plus tourner.</span>{% endif %}
+    {% if etat.derniere_erreur %}<div style="color:var(--bad)">Dernière erreur : {{ etat.derniere_erreur }}</div>{% endif %}
+  {% else %}<span style="color:var(--warn)">Aucun passage de la recherche enregistré : le traitement automatique ne semble pas tourner.</span>{% endif %}
+  <form method="post" action="{% url 'prospection:coordonnees_en_masse' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}"><input type="hidden" name="maintenant" value="1"><button class="btn sm sec">Traiter 5 fiches maintenant</button></form>
+</div>

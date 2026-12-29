@@ -437,6 +437,7 @@ def _suite_import(imp: ImportFichier) -> dict:
         "pas_maintenant": par_statut.get("Pas maintenant", 0), "rapport": imp.rapport or {},
         "fin_annulation": imp.applique_le + timedelta(days=30) if imp.applique_le else None,
         "coord": enrichissement.bilan_comptes(imp.comptes.all()),
+        "etat_coord": enrichissement.etat(),
     }
 
 
@@ -471,6 +472,23 @@ def coordonnees_en_masse(request):
         messages.success(request, "Recherche automatique activée : chaque nouvelle fiche sera complétée dans les minutes qui suivent."
                          if p.coordonnees_auto else "Recherche automatique arrêtée. Vous pouvez toujours la lancer sur une sélection.")
         return redirect(_retour_sur(request, reverse("prospection:import")))
+    if request.POST.get("maintenant") == "1":
+        # Traitement immédiat de quelques fiches, dans la page : montre tout de suite le résultat ou l'erreur.
+        try:
+            b = enrichissement.traiter_avec_verrou(maximum=5, budget_s=45)
+        except Exception as e:
+            messages.error(request, f"La recherche a échoué : {e.__class__.__name__} : {e}")
+        else:
+            if b is None:
+                messages.warning(request, "Une recherche tourne déjà en arrière-plan. Réessayez dans une minute.")
+            elif not b["examines"]:
+                messages.info(request, "Aucune fiche en attente.")
+            else:
+                e = enrichissement.etat().get("derniere_erreur", "")
+                messages.success(request, f"{b['examines']} fiche{'s' if b['examines'] > 1 else ''} examinée{'s' if b['examines'] > 1 else ''}, "
+                                          f"{b['completes']} complétée{'s' if b['completes'] > 1 else ''}, {b['restants']} encore en attente."
+                                          + (f" Dernière erreur : {e}" if e else ""))
+        return redirect(_retour_sur(request, reverse("prospection:prospects")))
     if request.POST.get("import", "").isdigit():
         ids = list(Compte.objects.filter(import_fichier_id=int(request.POST["import"])).values_list("pk", flat=True))
     else:

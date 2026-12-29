@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from .models import Campagne, Parametres, Sequence
-from .services import activites, campagnes as svc
+from .services import activites, campagnes as svc, enrichissement
 from .services.francetravail import configure as ft_configure
 from .views import _ctx
 
@@ -88,5 +88,5 @@ def campagne(request, pk):
     fiches = svc.comptes(c).prefetch_related("contacts").order_by("-score", "nom")[:200]
     return render(request, "prospection/campagne.html", _ctx(
         request, c=c, b=b, fiches=fiches, cible=activites.decrire(c.liste_naf()), a_jour=svc.a_jour(c),
-        sequences=Sequence.objects.filter(actif=True).order_by("nom"), retour=request.path,
+        sequences=Sequence.objects.filter(actif=True).order_by("nom"), retour=request.path, etat_coord=enrichissement.etat(),
     ))
