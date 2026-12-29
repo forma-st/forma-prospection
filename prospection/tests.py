@@ -2040,7 +2040,7 @@ class Campagnes(TestCase):
         self.assertEqual(activites.reconnaitre(["55.30Z", "46.90Z"]), (["camping"], ["46.90Z"]))
         self.assertEqual(activites.decrire(["55.30Z", "10"]), "Campings, Industrie agroalimentaire")
 
-    @mock.patch("prospection.views_campagnes._lancer_en_arriere_plan")
+    @mock.patch("prospection.views_campagnes._lancer_campagne")
     def test_creation_guidee_saison(self, lancer):
         page = self.client.get("/prospection/campagnes/?modele=saison")
         self.assertContains(page, 'value="camping" checked')
@@ -2108,3 +2108,75 @@ class RechercheParEtablissement(TestCase):
         self.assertEqual(noms, [("Camping les Dunes", "85"), ("Grands Campings – Jard-sur-Mer", "85")])
         self.assertEqual(ex.crees, 2)
         self.assertFalse(Compte.objects.get(siret="12345678900029").effectif_connu)
+
+
+ENTETE_ATOUT = ("DATE DE CLASSEMENT;TYPOLOGIE ÉTABLISSEMENT;CLASSEMENT;CATÉGORIE;MENTION (villages de vacances);NOM COMMERCIAL;ADRESSE;"
+                "CODE POSTAL;COMMUNE;SITE INTERNET;TYPE DE SÉJOUR;CAPACITÉ D'ACCUEIL (PERSONNES);NOMBRE DE CHAMBRES;NOMBRE D'EMPLACEMENTS;"
+                "NOMBRE D'UNITES D'HABITATION (résidences de tourisme);NOMBRE DE LOGEMENTS (villages de vacances);classement prorogé\n")
+
+
+@override_settings(ENRICHIR_EN_ARRIERE_PLAN=False)
+class SourceAtoutFrance(TestCase):
+    def fichier(self, lignes):
+        import tempfile
+        f = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8")
+        f.write(ENTETE_ATOUT + "\n".join(lignes))
+        f.close()
+        return f.name
+
+    def test_campings_avec_site_et_fusion(self):
+        existant = Compte.objects.create(nom="Aunis Club Vendee", code_postal="85360", naf="55.30Z")
+        chemin = self.fichier([
+            "01/01/2025;CAMPING;4 étoiles;Tourisme;-;CAMPING LES DUNES;Route de la mer;85160;SAINT-JEAN-DE-MONTS;www.camping-lesdunes.fr;-;900;-;250;-;-;non",
+            "01/01/2025;CAMPING;3 étoiles;Tourisme;-;CAMPING AUNIS CLUB VENDÉE;Rue du Bois;85360;LA TRANCHE-SUR-MER;https://aunis.fr/;-;400;-;120;-;-;non",
+            "01/01/2025;CAMPING;Aire naturelle;-;-;AIRE NATURELLE DU PRE;Lieu-dit;85300;CHALLANS;-;-;30;-;6;-;-;non",
+            "01/01/2025;HÔTEL DE TOURISME;3 étoiles;-;-;HÔTEL DE LA PLAGE;Quai;85100;LES SABLES;-;-;60;30;-;-;-;non",
+            "01/01/2025;CAMPING;2 étoiles;Tourisme;-;CAMPING DU LAC;Lac;40000;MONT-DE-MARSAN;-;-;200;-;80;-;-;non",
+        ])
+        r = RechercheAuto.objects.create(nom="Campings", source="atoutfrance", codes_naf="55.30Z", departements="85", palier_min="C", max_par_nuit=50)
+        ex = recherche.executer(r) if False else ExecutionRecherche.objects.create(recherche=r)
+        recherche.chercher_atout_france(r, ex, chemin=chemin)
+        dunes = Compte.objects.get(nom="Camping les Dunes")
+        self.assertEqual((dunes.site_web, dunes.ville, dunes.departement, dunes.naf), ("https://www.camping-lesdunes.fr", "Saint-Jean-de-Monts", "85", "55.30Z"))
+        self.assertIsNotNone(dunes.enrichir_demande_le)  # coordonnées lues sur le site ensuite
+        self.assertTrue(dunes.activites.filter(texte__contains="900 personnes").exists())
+        existant.refresh_from_db()
+        self.assertEqual(existant.site_web, "https://aunis.fr/")  # complété, pas de doublon
+        self.assertFalse(Compte.objects.filter(nom__icontains="aire naturelle").exists())
+        self.assertFalse(Compte.objects.filter(nom__icontains="plage").exists())  # hôtel : non demandé
+        self.assertEqual((ex.crees, ex.signaux), (1, 1))
+
+    def test_departements_obligatoires(self):
+        r = RechercheAuto.objects.create(nom="Campings", source="atoutfrance", codes_naf="55.30Z")
+        self.assertIn("départements", recherche.executer(r).erreur)
+
+    def test_campagne_tourisme_ajoute_la_source(self):
+        u = User.objects.create_user("chef2", is_staff=True)
+        c = campagnes.creer("Saison", ["camping"], "85", 3, u)
+        self.assertEqual(sorted(c.recherches.values_list("source", flat=True)), ["atoutfrance", "sirene"])
+        c2 = campagnes.creer("Crèches", ["creches"], "95", 3, u)
+        self.assertEqual(list(c2.recherches.values_list("source", flat=True)), ["sirene"])
+
+    def test_etat_des_coordonnees(self):
+        u = User.objects.create_user("chef3", is_staff=True)
+        c = campagnes.creer("Saison", ["camping"], "85", 3, u)
+        a = Compte.objects.create(nom="Camping A", naf="55.30Z", code_postal="85000", enrichir_demande_le=timezone.now())
+        b = Compte.objects.create(nom="Camping B", naf="55.30Z", code_postal="85000", coordonnees_le=timezone.now())
+        d = Compte.objects.create(nom="Camping D", naf="55.30Z", code_postal="85000")
+        bl = campagnes.bilan(c)
+        self.assertEqual((bl["en_attente"], bl["sans_resultat"], bl["a_chercher"]), ([a.pk], [b.pk], [d.pk]))
+        self.client.force_login(u)
+        r = self.client.post("/prospection/coordonnees/", {"compte": [a.pk]}, follow=True)
+        self.assertContains(r, "déjà en cours de recherche")
+
+
+class EmailsDeService(TestCase):
+    def test_adresses_retenues(self):
+        html = """<a href="mailto:reservation@camping-lesdunes.fr">Réserver</a> camping.lesdunes@orange.fr
+                  jean.dupont@camping-lesdunes.fr marie.martin@gmail.com lesdunes85@gmail.com contact@agence-web.fr"""
+        _, mails = coordonnees.extraire(html, "camping-lesdunes.fr", "Camping les Dunes")
+        self.assertEqual(mails, ["reservation@camping-lesdunes.fr", "camping.lesdunes@orange.fr", "lesdunes85@gmail.com"])
+
+    def test_generiques_toujours_gardes(self):
+        _, mails = coordonnees.extraire("contact@usine.fr info@usine.fr paul.durand@usine.fr", "usine.fr", "Usine Martin")
+        self.assertEqual(mails, ["contact@usine.fr", "info@usine.fr"])

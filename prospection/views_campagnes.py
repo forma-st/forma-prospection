@@ -11,7 +11,26 @@ from .models import Campagne, Parametres, Sequence
 from .services import activites, campagnes as svc
 from .services.francetravail import configure as ft_configure
 from .views import _ctx
-from .views_recherche import _lancer_en_arriere_plan
+
+
+def _lancer_campagne(c: Campagne) -> None:
+    """Les recherches de la campagne l'une après l'autre : la liste Atout France d'abord (fiches avec site web),
+    puis l'annuaire, qui complète sans créer de doublon."""
+    import threading
+
+    from django.db import close_old_connections
+
+    from .services import recherche
+    recherches = sorted(c.recherches.all(), key=lambda r: r.source != "atoutfrance")
+
+    def cible():
+        close_old_connections()
+        try:
+            for r in recherches:
+                recherche.executer(r)
+        finally:
+            close_old_connections()
+    threading.Thread(target=cible, daemon=True).start()
 
 
 @login_required
@@ -33,8 +52,7 @@ def campagnes(request):
         except ValueError as e:
             messages.error(request, str(e))
         else:
-            for r in c.recherches.all():
-                _lancer_en_arriere_plan(r)
+            _lancer_campagne(c)
             messages.success(request, f"Campagne « {c.nom} » créée. La recherche tourne en arrière-plan, puis chaque nuit : "
                                       "les premières fiches arrivent d'ici quelques minutes.")
             return redirect("prospection:campagne", pk=c.pk)
@@ -54,8 +72,7 @@ def campagne(request, pk):
     if request.method == "POST" and request.user.is_staff:
         a = request.POST.get("action")
         if a == "lancer":
-            for r in c.recherches.all():
-                _lancer_en_arriere_plan(r)
+            _lancer_campagne(c)
             messages.success(request, "Recherche relancée. Les nouvelles fiches arrivent d'ici quelques minutes.")
         elif a == "basculer":
             c.actif = not c.actif

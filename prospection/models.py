@@ -591,7 +591,8 @@ class RechercheAuto(models.Model):
 
     SOURCES = [("sirene", "Annuaire des entreprises (cible)"), ("bodacc", "BODACC (nouveaux établissements)"), ("georisques", "Géorisques (sites ICPE)"),
                ("francetravail", "France Travail (offres d'emploi)"), ("labonneboite", "La Bonne Boîte (embauches à venir)"),
-               ("finess", "FINESS (EHPAD, foyers, hôpitaux…)"), ("jumeaux", "Jumeaux de vos clients")]
+               ("finess", "FINESS (EHPAD, foyers, hôpitaux…)"), ("jumeaux", "Jumeaux de vos clients"),
+               ("atoutfrance", "Atout France (campings, hôtels, villages vacances classés)")]
     nom = models.CharField(max_length=120)
     source = models.CharField(max_length=20, choices=SOURCES, default="sirene")
     actif = models.BooleanField(default=True)

@@ -34,6 +34,10 @@ TELEPHONE = re.compile(r"(?<![\d+])(?:\+33\s?\(?0?\)?\s?|0)([1-9])(?:[\s.\-]?(\d
 EMAIL = re.compile(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", re.I)
 GENERIQUES = ("contact", "accueil", "info", "infos", "standard", "secretariat", "direction", "rh", "drh", "recrutement", "qse", "qhse",
               "hse", "securite", "commercial", "administration", "bonjour", "hello", "siege", "formation")
+# Mots d'adresses de service des campings, hôtels et lieux de loisirs (reservation@, camping.lesdunes@…).
+SERVICES = ("reservation", "reservations", "resa", "booking", "camping", "hotel", "reception", "welcome", "bienvenue", "sejour",
+            "sejours", "location", "locations", "vacances", "club", "village", "residence", "office", "mairie", "creche", "ehpad")
+MOTS_VIDES_NOM = {"camping", "hotel", "club", "domaine", "residence", "village", "vacances", "le", "la", "les", "de", "du", "des", "et", "aux"}
 WEBMAILS = ("gmail.", "hotmail.", "outlook.", "yahoo.", "orange.fr", "wanadoo.fr", "free.fr", "sfr.fr", "laposte.net", "icloud.", "live.")
 FONCTIONS_DIRIGEANTS = ("président", "president", "directeur général", "directeur general", "gérant", "gerant", "directrice générale")
 FORMES = r"\b(sas|sasu|sarl|sa|eurl|sci|snc|scop|groupe|group|france|et cie|cie|societe|ste|ets|etablissements)\b"
@@ -52,22 +56,42 @@ def format_tel(brut: str) -> str:
     return " ".join(chiffres[i:i + 2] for i in range(0, 10, 2)) if len(chiffres) == 10 else ""
 
 
-def extraire(html: str, domaine: str = "") -> tuple[list[str], list[str]]:
-    """(téléphones, e-mails génériques) trouvés dans une page. Les liens tel: et mailto: passent en premier."""
+def mots_du_nom(nom: str) -> set[str]:
+    return {m for m in re.findall(r"[a-z0-9]+", normaliser(nom or "")) if len(m) >= 4 and m not in MOTS_VIDES_NOM}
+
+
+def _adresse_de_service(local: str, mots_nom: set[str]) -> bool:
+    """Adresse générique ou de service (contact@, reservation@, camping.lesdunes@), jamais prenom.nom@."""
+    if local in GENERIQUES:
+        return True
+    parties = [x for x in re.split(r"[._\-+0-9]+", local) if x]
+    if any(x in GENERIQUES or x in SERVICES for x in parties):
+        return True
+    colle = re.sub(r"[^a-z]", "", local)
+    return bool(mots_nom) and any(m in colle for m in mots_nom)
+
+
+def extraire(html: str, domaine: str = "", nom: str = "") -> tuple[list[str], list[str]]:
+    """(téléphones, e-mails génériques) trouvés dans une page. Les liens tel: et mailto: passent en premier.
+    E-mails retenus : adresses de service du domaine du site, ou d'une messagerie grand public (orange.fr, gmail…)
+    quand elles portent le nom de l'établissement ou un mot de service. Jamais une adresse nominative."""
     tels = [format_tel(t) for t in re.findall(r'href=["\']tel:([^"\']+)', html, re.I)]
     texte = re.sub(r"<script.*?</script>|<style.*?</style>", " ", html, flags=re.S | re.I)
     texte = re.sub(r"<[^>]+>", " ", texte)
     tels += [format_tel(m.group(0)) for m in TELEPHONE.finditer(texte)]
     mails = re.findall(r'href=["\']mailto:([^"\'?]+)', html, re.I) + EMAIL.findall(texte)
-    garde = []
+    mots_nom = mots_du_nom(nom)
+    garde, grand_public = [], []
     for m in mails:
         m = m.strip().lower()
         local, _, dom = m.partition("@")
-        if dom.endswith((".png", ".jpg", ".svg", ".webp", ".gif")) or local not in GENERIQUES:
+        if dom.endswith((".png", ".jpg", ".svg", ".webp", ".gif")) or not _adresse_de_service(local, mots_nom):
             continue
-        if domaine and not dom.endswith(domaine):
-            continue
-        garde.append(m)
+        if not domaine or dom.endswith(domaine):
+            garde.append(m)
+        elif any(w in dom for w in WEBMAILS) and (local in GENERIQUES or any(x in local for x in SERVICES) or any(n in local for n in mots_nom)):
+            grand_public.append(m)
+    garde += grand_public
     uniq = lambda xs: list(dict.fromkeys(x for x in xs if x))  # noqa: E731
     tels = uniq(tels)
     # fixes (01-05, 09) avant les mobiles
@@ -127,7 +151,7 @@ def lire_site(c: Compte, domaine: str, client: httpx.Client, verifier: bool = Tr
         nom_ok = nom and len(nom) >= 4 and nom in normaliser(titre.group(1) if titre else "")
         if not (siren_ok or nom_ok):
             return None
-    tels, mails = extraire(tout, _domaine(base))
+    tels, mails = extraire(tout, _domaine(base), c.nom)
     return {"site": base.rstrip("/") + "/", "telephone": tels[0] if tels else "", "email": mails[0] if mails else ""}
 
 

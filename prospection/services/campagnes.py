@@ -15,6 +15,7 @@ from ..models import Campagne, Compte, Inscription, RechercheAuto, Sequence, Tac
 from . import activites, modeles_sequences
 from .francetravail import configure as ft_configure
 from .qualification import STATUTS_A_TRAITER
+from .recherche import TYPOLOGIES_ATOUT
 
 # Campagnes prêtes à l'emploi : la cible et le bon moment sont déjà réglés, tout reste modifiable.
 MODELES = [
@@ -58,7 +59,9 @@ def creer(nom: str, cles_activites: list[str], departements: str, effectif_min: 
                                 effectif_min=effectif_min, sequence=sequence, cree_par=utilisateur)
     commun = {"codes_naf": "\n".join(naf), "departements": deps, "effectif_min": effectif_min, "palier_min": "C",
               "mois_actifs": m.get("mois", "")}
-    r = RechercheAuto.objects.create(nom=f"{c.nom} : annuaire", source="sirene", max_par_nuit=30, par_etablissement=True, **commun)
+    if deps and set(naf) & set(TYPOLOGIES_ATOUT):
+        c.recherches.add(RechercheAuto.objects.create(nom=f"{c.nom} : hébergements classés", source="atoutfrance", max_par_nuit=600, **commun))
+    r = RechercheAuto.objects.create(nom=f"{c.nom} : annuaire", source="sirene", max_par_nuit=100, par_etablissement=True, **commun)
     c.recherches.add(r)
     romes = activites.rome_depuis(cles_activites)
     if recrutements and romes and ft_configure():
@@ -98,8 +101,14 @@ def bilan(c: Campagne) -> dict:
     for pk, st in qs.values_list("pk", "statut"):
         statuts[pk] = st
     sans_coord = [pk for pk in ids if pk not in avec_tel and pk not in avec_email]
+    etat = dict(Compte.objects.filter(pk__in=sans_coord).values_list("pk", "enrichir_demande_le"))
+    deja = dict(Compte.objects.filter(pk__in=sans_coord).values_list("pk", "coordonnees_le"))
+    en_attente = [pk for pk in sans_coord if etat.get(pk)]
+    sans_resultat = [pk for pk in sans_coord if not etat.get(pk) and deja.get(pk)]
+    a_chercher = [pk for pk in sans_coord if not etat.get(pk) and not deja.get(pk)]
     return {
         "total": len(ids), "avec_tel": len(avec_tel), "avec_email": len(avec_email), "sans_coordonnees": sans_coord,
+        "a_chercher": a_chercher, "en_attente": en_attente, "sans_resultat": sans_resultat,
         "a_qualifier": [pk for pk in ids if statuts[pk] in STATUTS_A_TRAITER and pk not in appels],
         "appels": len(appels), "en_sequence": len(en_seq),
         "a_inscrire": [pk for pk in avec_email if pk not in en_seq and statuts[pk] in STATUTS_A_TRAITER + ("En contact",)],

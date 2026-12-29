@@ -45,6 +45,14 @@ CATEGORIES_FINESS = {
     "365": ("Clinique", True), "109": ("SSR", True), "362": ("Soins longue durée", True), "292": ("Centre hospitalier spécialisé", True),
 }
 FINESS_MAX_JOURS = 28  # le fichier est republié chaque mois
+# Hébergements touristiques classés par Atout France (data.gouv.fr) : campings, hôtels, villages vacances, avec leur site web.
+URL_ATOUT_FRANCE = "https://data.classement.atout-france.fr/static/exportHebergementsClasses/hebergements_classes.csv"
+TYPOLOGIES_ATOUT = {  # code NAF -> typologies du fichier
+    "55.30Z": ["CAMPING"],
+    "55.20Z": ["VILLAGE DE VACANCES", "RÉSIDENCE DE TOURISME", "PARC RÉSIDENTIEL DE LOISIRS", "AUBERGE COLLECTIVE"],
+    "55.10Z": ["HÔTEL DE TOURISME"],
+}
+NAF_ATOUT = {t: naf for naf, ts in TYPOLOGIES_ATOUT.items() for t in ts}
 
 URL_BODACC = "https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records"
 URL_GEORISQUES = "https://georisques.gouv.fr/api/v1/installations_classees"
@@ -86,6 +94,26 @@ def _existe(siren: str, nom: str) -> Compte | None:
             return c
     n = re.sub(r"[^a-z0-9]+", " ", normaliser(nom or "")).strip()
     return Compte.objects.filter(nom_normalise=n).first() if n else None
+
+
+MOTS_VIDES = {"camping", "campings", "camp", "club", "domaine", "residence", "residences", "village", "villages", "vacances", "hotel",
+              "le", "la", "les", "de", "du", "des", "d", "l", "et", "au", "aux", "a", "en", "sur", "sas", "sarl", "saint", "st"}
+
+
+def _mots(nom: str) -> set[str]:
+    return {m for m in re.findall(r"[a-z0-9]+", normaliser(nom or "")) if m not in MOTS_VIDES and len(m) > 1}
+
+
+def _meme_etablissement(nom: str, code_postal: str) -> Compte | None:
+    """Même établissement déjà en base, sous un nom un peu différent (« Camping Aunis Club Vendée » et « Aunis Club Vendee »)."""
+    a = _mots(nom)
+    if not a or not code_postal:
+        return None
+    for c in Compte.objects.filter(code_postal=code_postal):
+        b = _mots(c.nom)
+        if b and (a <= b or b <= a or len(a & b) / len(a | b) >= 0.6):
+            return c
+    return None
 
 
 def _garder(c: Compte, r: RechercheAuto) -> bool:
@@ -167,7 +195,7 @@ def _etablissements_locaux(res: dict, r: RechercheAuto, ex: ExecutionRecherche) 
         court = _titre(re.sub(r"\s*\(.*?\)", "", groupe).strip()) if groupe.isupper() else groupe
         nom = _titre(enseigne) if enseigne else (groupe if (res.get("nombre_etablissements_ouverts") or 1) == 1
                                                  else f"{court} – {_titre(e.get('libelle_commune') or '')}")
-        if Compte.objects.filter(siret=siret).exists() or _existe("", nom):
+        if Compte.objects.filter(siret=siret).exists() or _existe("", nom) or _meme_etablissement(nom, cp):
             ex.ignores += 1
             continue
         tranche = e.get("tranche_effectif_salarie")
@@ -599,8 +627,104 @@ def chercher_jumeaux(r: RechercheAuto, ex: ExecutionRecherche) -> None:
             Activite.objects.create(compte=c, type="systeme", texte=f"Même activité que vos clients : {', '.join(modeles)}.")
 
 
+def fichier_atout_france(client=None):
+    """Copie locale de la liste Atout France (environ 4 Mo), rafraîchie une fois par semaine."""
+    from pathlib import Path
+
+    import httpx
+    from django.conf import settings
+    chemin = Path(settings.BASE_DIR) / "cache" / "atout-france-hebergements.csv"
+    if chemin.exists() and (time.time() - chemin.stat().st_mtime) < 7 * 86400:
+        return chemin
+    chemin.parent.mkdir(exist_ok=True)
+    tmp = chemin.with_suffix(".part")
+    client = client or httpx.Client(timeout=httpx.Timeout(120.0, connect=15.0), follow_redirects=True)
+    rep = client.get(URL_ATOUT_FRANCE)
+    rep.raise_for_status()
+    tmp.write_bytes(rep.content)
+    tmp.replace(chemin)
+    return chemin
+
+
+def _entier(v) -> int:
+    try:
+        return int(str(v).replace(" ", ""))
+    except ValueError:
+        return 0
+
+
+def chercher_atout_france(r: RechercheAuto, ex: ExecutionRecherche, chemin=None) -> None:
+    """Campings, villages vacances et hôtels classés des départements visés, avec leur site web : l'e-mail et le téléphone
+    sont ensuite lus sur le site. Une fiche déjà connue (trouvée par l'annuaire) est complétée avec son site."""
+    import csv
+
+    from . import enrichissement
+    from .sirene import _titre
+    deps = r.liste_departements()
+    if not deps:
+        raise ValueError("Indiquez les départements visés : la liste couvre toute la France.")
+    typologies = {t for n in (r.liste_naf() or list(TYPOLOGIES_ATOUT)) for t in TYPOLOGIES_ATOUT.get(n, [])}
+    if not typologies:
+        raise ValueError("Choisissez campings, villages vacances ou hôtels : cette source ne couvre que les hébergements touristiques.")
+    chemin = chemin or fichier_atout_france()
+    with open(chemin, encoding="utf-8-sig", newline="") as f:
+        lignes = [x for x in csv.DictReader(f, delimiter=";")
+                  if x.get("TYPOLOGIE ÉTABLISSEMENT") in typologies and (x.get("CODE POSTAL") or "")[:2] in deps
+                  and x.get("CLASSEMENT") != "Aire naturelle"]
+    lignes.sort(key=lambda x: -_entier(x.get("CAPACITÉ D'ACCUEIL (PERSONNES)")))  # les plus grands d'abord
+    a_chercher = []
+    for x in lignes:
+        if ex.crees >= r.max_par_nuit:
+            break
+        ex.examines += 1
+        nom = _titre(" ".join((x.get("NOM COMMERCIAL") or "").split()))[:255]
+        cp, ville = (x.get("CODE POSTAL") or "")[:5], _titre(x.get("COMMUNE") or "")
+        site = (x.get("SITE INTERNET") or "").strip()
+        if site and site != "-" and not site.startswith("http"):
+            site = "https://" + site
+        site = site if site.startswith("http") and len(site) <= 200 else ""
+        capacite, emplacements = _entier(x.get("CAPACITÉ D'ACCUEIL (PERSONNES)")), _entier(x.get("NOMBRE D'EMPLACEMENTS"))
+        classement = x.get("CLASSEMENT") if x.get("CLASSEMENT") not in ("", "-", None) else ""
+        detail = ", ".join(p for p in [classement, f"{capacite} personnes" if capacite else "",
+                                        f"{emplacements} emplacements" if emplacements else ""] if p)
+        existant = _existe("", nom)
+        if existant and existant.code_postal and existant.code_postal[:2] != cp[:2]:
+            existant = None
+        existant = existant or _meme_etablissement(nom, cp)
+        if existant:
+            if site and not existant.site_web:
+                existant.site_web = site
+                existant.coordonnees_le = None  # le site connu permet une nouvelle recherche de coordonnées
+                existant.save(update_fields=["site_web", "coordonnees_le"])
+                Activite.objects.create(compte=existant, type="systeme", texte=f"Site web trouvé dans la liste Atout France : {site} ({detail}).")
+                a_chercher.append(existant.pk)
+                ex.signaux += 1
+                ex.comptes.add(existant)
+            else:
+                ex.ignores += 1
+            continue
+        typo = x.get("TYPOLOGIE ÉTABLISSEMENT") or ""
+        c = Compte.objects.create(nom=nom or "?", adresse=_titre(x.get("ADRESSE") or "")[:255], code_postal=cp, ville=ville,
+                                  naf=NAF_ATOUT.get(typo, ""), segment=r.segment or "hotellerie", site_web=site, effectif_connu=False,
+                                  statut="À qualifier", source=f"Recherche auto : {r.nom}")
+        recalculer(c)
+        if not _garder(c, r):
+            c.delete()
+            ex.ignores += 1
+            continue
+        Activite.objects.create(compte=c, type="systeme", texte="Trouvé dans la liste des hébergements classés (Atout France) : "
+                                                               f"{typo.lower()}{', ' + detail if detail else ''}.")
+        ex.crees += 1
+        ex.comptes.add(c)
+        if site:
+            a_chercher.append(c.pk)
+    if a_chercher and enrichissement.demander(a_chercher):
+        enrichissement.lancer()
+
+
 SOURCES = {"sirene": chercher_sirene, "bodacc": chercher_bodacc, "georisques": chercher_georisques, "francetravail": chercher_francetravail,
-           "labonneboite": chercher_labonneboite, "finess": chercher_finess, "jumeaux": chercher_jumeaux}
+           "labonneboite": chercher_labonneboite, "finess": chercher_finess, "jumeaux": chercher_jumeaux,
+           "atoutfrance": chercher_atout_france}
 
 
 def executer(r: RechercheAuto) -> ExecutionRecherche:

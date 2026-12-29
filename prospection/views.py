@@ -481,7 +481,13 @@ def coordonnees_en_masse(request):
         messages.success(request, f"Recherche lancée pour {n} fiche{'s' if n > 1 else ''}. Elle tourne en arrière-plan : "
                                   "comptez quelques secondes par fiche. Vous pouvez continuer à travailler.")
     else:
-        messages.warning(request, "Rien à lancer : ces fiches sont déjà en attente, ou ce sont des clients, écartés ou opposés.")
+        attente = Compte.objects.filter(pk__in=ids, enrichir_demande_le__isnull=False).count()
+        if attente:
+            enrichissement.lancer()
+            messages.info(request, f"{attente} fiche{'s' if attente > 1 else ''} déjà en cours de recherche : rien à ajouter. "
+                                   "Les coordonnées s'affichent au fil de l'eau ; rechargez la page dans quelques minutes.")
+        else:
+            messages.warning(request, "Rien à lancer : ces fiches sont des clients, des fiches écartées ou opposées.")
     return redirect(_retour_sur(request, reverse("prospection:prospects")))
 
 

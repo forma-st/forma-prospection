@@ -295,7 +295,7 @@ class ImpayesTests(Base):
 
 class TresorerieEtChiffres(Base):
     def test_tresorerie_huit_semaines(self):
-        j = timezone.localdate()
+        j = date(2026, 12, 17)  # date fixe : deux échéances de salaires dans les huit semaines
         self.assertIsNone(tresorerie.semaines(j))
         Solde.objects.create(montant=Decimal("10000"), au=j)
         _facture("F-20", j - timedelta(days=20), "2500", echeance=j + timedelta(days=10))       # 3 000 TTC attendus
