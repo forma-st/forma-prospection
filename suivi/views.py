@@ -371,3 +371,86 @@ def objection_entendue(request):
     except ValueError:
         messages.error(request, "Objection inconnue.")
     return redirect(_retour_sur(request, reverse("suivi:guide") + "?onglet=objections"))
+
+
+@login_required
+def reconquete(request):
+    """Reconquête : anciens clients et devis sans suite, du fichier jusqu'à la signature. Rien n'est envoyé à l'IA."""
+    from .models import Reconquete
+    from .services import reconquete as R
+
+    retour = _retour_sur(request, reverse("suivi:reconquete"))
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        ids = [int(i) for i in request.POST.getlist("ids") if i.isdigit()]
+        un = request.POST.get("un", "")
+        if ":" in un and un.split(":", 1)[0].isdigit():  # bouton d'une seule ligne : « pk:action »
+            pk, action = un.split(":", 1)
+            ids = [int(pk)]
+        choisis = list(Reconquete.objects.filter(pk__in=ids).select_related("compte"))
+        if action == "importer":
+            fic = request.FILES.get("fichier")
+            if not fic or not fic.name.lower().endswith(".xlsx") or fic.size > 5 * 1024 * 1024:
+                messages.error(request, "Déposez le classeur Excel (.xlsx, 5 Mo au plus).")
+                return redirect(retour)
+            try:
+                r = R.importer(fic.read(), request.user)
+            except ValueError as e:
+                messages.error(request, str(e))
+                return redirect(retour)
+            except Exception as e:
+                messages.error(request, f"Classeur illisible ({e.__class__.__name__}). Vérifiez qu'il s'agit bien du fichier de reconquête.")
+                return redirect(retour)
+            messages.success(request, f"{r.get('clients', 0)} anciens clients et {r.get('devis', 0)} devis sans suite chargés : "
+                             f"{r.get('crees', 0)} fiches créées, {r.get('completes', 0)} complétées, {r.get('contacts', 0)} contacts ajoutés."
+                             + (f" {r['opposes']} adresse{'s' if r['opposes'] > 1 else ''} sur la liste d'opposition, ignorée{'s' if r['opposes'] > 1 else ''}." if r.get("opposes") else "")
+                             + (f" {r['retires']} retirés et {r.get('a_verifier', 0)} à vérifier d'après le constat comptable." if r.get("retires") or r.get("a_verifier") else "")
+                             + " Le fichier n'est pas conservé.")
+            return redirect(retour)
+        if action in ("planifier", "inscrire") and not choisis and request.POST.get("priorite"):
+            choisis = [x["r"] for x in R.synthese(R.lignes())["prio"]]
+        if action == "planifier":
+            try:
+                par_jour = int(request.POST.get("par_jour") or 6)
+            except ValueError:
+                par_jour = 6
+            personnes = list(get_user_model().objects.filter(pk__in=[p for p in request.POST.getlist("personnes") if p.isdigit()], is_active=True))
+            n = R.planifier(choisis, par_jour, personnes or [request.user], _date(request.POST.get("debut")))
+            messages.success(request, f"{n} appel{'s' if n > 1 else ''} planifié{'s' if n > 1 else ''} : ils s'affichent chaque jour dans Ma journée."
+                             if n else "Rien à planifier : ces fiches ont déjà un appel de reconquête prévu.")
+        elif action == "inscrire":
+            n, refus = R.inscrire(choisis, request.user)
+            messages.success(request, f"{n} contact{'s' if n > 1 else ''} inscrit{'s' if n > 1 else ''} dans la séquence de relance. "
+                             "Les e-mails attendent votre validation dans Messagerie.")
+            if refus:
+                messages.warning(request, f"{len(refus)} non inscrit{'s' if len(refus) > 1 else ''} : " + " ; ".join(refus[:6]) + (" ; …" if len(refus) > 6 else ""))
+        elif action in dict(Reconquete.ETATS):
+            for r in choisis:
+                messages.success(request, R.changer(r, action, request.user))
+        elif action == "typologie" and choisis:
+            t = request.POST.get(f"typo_{choisis[0].pk}", request.POST.get("typologie", ""))
+            for r in choisis:
+                r.typologie = t if t in R.TYPOLOGIES else ""
+                r.save(update_fields=["typologie"])
+            messages.success(request, "Typologie enregistrée.")
+        elif action == "purger":
+            rs = [x["r"] for x in R.lignes() if x["hors_delai"] and x["r"].etat != "retire"]
+            n = R.purger(rs, request.user)
+            messages.success(request, f"{n} établissement{'s' if n > 1 else ''} : contacts et données de reconquête supprimés.")
+        else:
+            messages.error(request, "Choisissez au moins une fiche.")
+        return redirect(retour)
+
+    ls = R.lignes()
+    s = R.synthese(ls)
+    typo, motif, etat, tri = request.GET.get("typo", ""), request.GET.get("motif", ""), request.GET.get("etat", ""), request.GET.get("tri", "")
+    sans_sign = request.GET.get("ss") == "1"
+    vue = R.filtrer(ls, typo, motif if motif in dict(Reconquete.MOTIFS) else "", etat if etat in dict(Reconquete.ETATS) else "", sans_sign, tri)
+    return render(request, "suivi/reconquete.html", _ctx(
+        request, s=s, vue=vue[:300], nb_vue=len(vue), typo=typo, motif=motif, etat=etat, tri=tri, sans_sign=sans_sign,
+        typologies=[(t, s["typologies"].get(t, 0)) for t in R.TYPOLOGIES if s["typologies"].get(t)], toutes_typologies=R.TYPOLOGIES,
+        motifs=Reconquete.MOTIFS, etats=Reconquete.ETATS, delai_rgpd=R.DELAI_RGPD_ANS,
+        personnes=get_user_model().objects.filter(is_active=True).order_by("first_name", "username"),
+        debut=R.jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], argumentaire=vente.RECONQUETE,
+        qs_filtres=request.GET.urlencode(),
+    ))

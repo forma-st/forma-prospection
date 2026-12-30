@@ -174,7 +174,9 @@ def compte(request, pk):
     if canal in ("email", "relance") and not request.GET.get("contact") and contact and not contact.email:
         contact = next((x for x in contacts if x.email and x.role != "standard"), None) or next((x for x in contacts if x.email), contact)
     message, erreur_ia = None, ""
-    if request.GET.get("ia") and redaction.ia_disponible():
+    if request.GET.get("ia") and c.ia_exclue:
+        erreur_ia = "Fiche confidentielle : elle n'est jamais envoyée à l'IA. Texte proposé par le modèle intégré."
+    elif request.GET.get("ia") and redaction.ia_disponible():
         try:
             message = redaction.rediger_ia(c, contact, canal, ton, consigne, utilisateur=request.user)
         except redaction.BudgetIAAtteint as e:

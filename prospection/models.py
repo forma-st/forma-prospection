@@ -117,6 +117,8 @@ class Compte(models.Model):
     icpe = models.BooleanField("Site ICPE", default=False)
     erp = models.BooleanField("Établissement recevant du public", default=False)
     est_client = models.BooleanField("Déjà client", default=False)
+    ia_exclue = models.BooleanField("Hors IA", default=False,
+                                    help_text="Données confidentielles (fichier client, chiffre d'affaires) : la fiche n'est jamais envoyée à l'IA.")
     linkedin_url = models.URLField("Page LinkedIn de l'entreprise", blank=True)
 
     statut = models.CharField(max_length=20, choices=regles.STATUT_CHOICES, default="Nouveau")

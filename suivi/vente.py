@@ -195,3 +195,29 @@ def creneau_routine(heure: str) -> int | None:
 def aide_etape(etape: str) -> str:
     """Onglet du guide le plus utile à l'étape de l'affaire."""
     return {"qual": "decouvrir", "prop": "argumenter", "devis": "objections", "nego": "negocier"}.get(etape, "objections")
+
+
+# Reconquête : quoi dire selon le motif de relance, et réponses courtes aux objections les plus fréquentes.
+RECONQUETE = [
+    {"cle": "recyclage", "titre": "Recyclage dépassé",
+     "ouverture": "« Vos équipes ont suivi une formation avec nous. Le recyclage est à prévoir : on cale une date ? »",
+     "question": "Combien de personnes sont concernées, et y a-t-il des nouveaux arrivants ?",
+     "objections": [
+         ("« On verra plus tard. »", "Proposez de bloquer une date sans engagement : « Je vous réserve le 12 ou le 19 ? Vous pourrez la déplacer. »"),
+         ("« On a changé de prestataire. »", "« Qu'est-ce qui vous a manqué chez nous ? » Écoutez, notez, puis proposez un exercice d'évacuation ou un public non couvert."),
+     ]},
+    {"cle": "sans_achat", "titre": "Ancien client sans achat récent",
+     "ouverture": "« Nous avons déjà travaillé ensemble. Qu'est-ce qui a changé chez vous depuis ? »",
+     "question": "Qui s'occupe aujourd'hui de la formation sécurité, et qu'avez-vous prévu cette année ?",
+     "objections": [
+         ("« Pas de budget. »", "« Votre OPCO peut parfois prendre en charge : je vous aide à le vérifier. » Proposez aussi un format court."),
+         ("« Ce n'est plus moi qui gère. »", "Demandez le nom de la bonne personne et l'autorisation de dire qu'il vous envoie."),
+     ]},
+    {"cle": "devis", "titre": "Devis sans suite",
+     "ouverture": "« Nous vous avions envoyé un devis. Le besoin est-il toujours là ? »",
+     "question": "Qu'est-ce qui a bloqué : le prix, les dates, la décision ?",
+     "objections": [
+         ("« C'était trop cher. »", "Revoyez le format plutôt que le prix : groupes plus grands, demi-journée, intra sur site."),
+         ("« Le projet est reporté. »", "« À quelle date en reparle-t-on ? » Notez-la : la relance revient toute seule dans Ma journée."),
+     ]},
+]

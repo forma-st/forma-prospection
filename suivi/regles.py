@@ -118,3 +118,7 @@ def delai_paiement(nom_client: str) -> int:
     if re.search(_SANTE_PUBLIQUE, n):
         return DELAI_PUBLIC_SANTE
     return DELAI_PUBLIC if re.search(_PUBLIC, n) else DELAI_PRIVE
+
+
+# Reconquête : année de référence « rien signé depuis » (priorité janvier), (voir services/reconquete.lignes).
+ANNEE_SANS_SIGNATURE = 2025

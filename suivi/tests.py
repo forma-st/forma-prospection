@@ -624,3 +624,170 @@ class DemandesEntrantes(Base):
         page = self.client.get(reverse("suivi:demandes"))
         self.assertContains(page, "Aucune demande entrante sur 30 jours")
         self.assertContains(self.client.get("/suivi/signaler/"), "D'où vient la demande ?")
+
+
+# ---- Reconquête (données fictives) ----
+from datetime import datetime  # noqa: E402
+from unittest import mock  # noqa: E402
+
+
+from prospection.models import Contact, Opposition, Parametres  # noqa: E402
+from prospection.services import redaction, sequences as seq_service  # noqa: E402
+
+from .models import Reconquete  # noqa: E402
+from .services import reconquete as R  # noqa: E402
+
+
+def classeur_fictif() -> bytes:
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Clients à relancer"
+    ws.append(["Priorité", "Client", "Contact(s)", "1er achat", "Dernier achat", "CA HT 2021-2024", "CA HT 2025", "CA HT 2026",
+               "Formations achetées (dernière date)", "Prochain recyclage", "Échéance", "Chargée", "Contact trouvé dans les mails",
+               "E-mail", "Dernier échange", "Remarque contact"])
+    ws.append(["Recyclage dépassé", "EHPAD LES TILLEULS", None, datetime(2022, 3, 1), datetime(2024, 9, 1), 4800.0, 0.0, 0,
+               "Incendie / évacuation 09/2024 ; Secourisme  01/2023", "Incendie / évacuation", datetime(2025, 9, 1), "Marie",
+               "Claire Martin ; Paul Durand", "c.martin@tilleuls.fr ; p.durand@tilleuls.fr", "10/2025", "Préfère être appelée le matin."])
+    ws.append(["Sans achat depuis plus d’un an", "Garage Dupont", None, datetime(2023, 5, 1), datetime(2025, 3, 1), 900.0, 600.0, 0,
+               "Autre 03/2025", None, None, None, None, None, None, None])
+    ws.append(["Recyclage dépassé", "Vieux Client", None, datetime(2020, 1, 1), datetime(2021, 1, 1), 300.0, 0.0, 0,
+               None, "Secourisme (SST)", datetime(2023, 1, 1), None, None, "contact@vieux.fr", None, None])
+    ws.append(["Sans achat depuis plus d’un an", "Opposé SA", None, datetime(2024, 1, 1), datetime(2024, 6, 1), 100.0, 0.0, 0,
+               None, None, None, None, "Jean Refus", "jean@refus.fr", None, None])
+    d = wb.create_sheet("Devis sans suite")
+    d.append(["Prospect", "Contact(s)", "Devis", "Dernier devis", "Montant HT des devis", "Formations proposées"])
+    d.append(["Mairie de Villebon", "accueil@villebon.fr", 2, datetime(2024, 11, 5), 3000, "Incendie / évacuation, Secourisme (SST)"])
+    v = wb.create_sheet("À retirer ou vérifier")
+    v.append(["Client (nom du fichier)", "Statut dans le fichier", "Constat Pennylane au 30/12/2026", "Action proposée"])
+    v.append(["Garage Dupont", "Sans achat depuis plus d’un an", "Facture 01/2026 trouvée", "Retiré de la liste le 30/12"])
+    wb.create_sheet("Mode d’emploi").append(["Lisez-moi"])
+    import io as _io
+    b = _io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+class Reconquetes(Base):
+    def setUp(self):
+        super().setUp()
+        p = Parametres.get()
+        p.coordonnees_auto = False
+        p.save()
+        Opposition.objects.create(valeur="jean@refus.fr")
+
+    def charger(self):
+        return R.importer(classeur_fictif(), self.m)
+
+    def test_import_fiches_contacts_hors_ia(self):
+        r = self.charger()
+        self.assertEqual((r["clients"], r["devis"], r["opposes"], r["retires"]), (4, 1, 1, 1))
+        t = Compte.objects.get(nom="Ehpad Les Tilleuls")
+        self.assertTrue(t.ia_exclue and t.est_client)
+        self.assertEqual(t.statut, "À contacter")
+        self.assertNotIn("Fichier", t.source)  # la mention d'information parle des échanges passés, pas du fichier
+        self.assertEqual(sorted(k.email for k in t.contacts.all()), ["c.martin@tilleuls.fr", "p.durand@tilleuls.fr"])
+        self.assertEqual(t.contacts.get(email="c.martin@tilleuls.fr").nom_complet, "Claire Martin")
+        rq = Reconquete.objects.get(compte=t)
+        self.assertEqual((rq.motif, rq.echeance, rq.dernier_echange, rq.ca_par_annee["2025"]), ("recyclage", date(2025, 9, 1), date(2025, 10, 1), 0.0))
+        self.assertIn("Marie", rq.remarque)
+        self.assertFalse(Contact.objects.filter(email="jean@refus.fr").exists())
+        self.assertEqual(Reconquete.objects.get(compte__nom="Garage Dupont").etat, "retire")
+        self.assertEqual(Compte.objects.get(nom="Mairie de Villebon").contacts.get().role, "standard")
+        self.assertEqual(R.typologie(rq), "Santé et médico-social")
+        self.assertEqual(R.typologie(Reconquete.objects.get(motif="devis")), "Collectivités")
+
+    def test_reimport_garde_l_avancement(self):
+        self.charger()
+        rq = Reconquete.objects.get(compte__nom="Ehpad Les Tilleuls")
+        R.changer(rq, "contacte", self.m)
+        self.charger()
+        self.assertEqual(Reconquete.objects.get(pk=rq.pk).etat, "contacte")
+        self.assertEqual(Compte.objects.filter(nom="Ehpad Les Tilleuls").count(), 1)
+
+    def test_priorite_delai_rgpd_et_purge(self):
+        self.charger()
+        with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 12, 30)):
+            ls = R.lignes(date(2026, 12, 30))
+            s = R.synthese(ls)
+        par_nom = {x["c"].nom: x for x in ls}
+        self.assertTrue(par_nom["Vieux Client"]["hors_delai"])
+        self.assertFalse(par_nom["Vieux Client"]["actif"])
+        self.assertTrue(par_nom["Ehpad Les Tilleuls"]["prio"])
+        self.assertTrue(par_nom["Ehpad Les Tilleuls"]["sans_signature"])
+        self.assertIn(par_nom["Mairie de Villebon"]["r"], [x["r"] for x in s["prio"]])
+        self.assertEqual(par_nom["Mairie de Villebon"]["potentiel"], 1500)
+        self.assertEqual(R.purger([x["r"] for x in s["hors_delai"]], self.m), 1)
+        vieux = Compte.objects.get(nom="Vieux Client")
+        self.assertFalse(vieux.contacts.exclude(role="standard").exists())
+        self.assertFalse(Reconquete.objects.filter(compte=vieux).exists())
+
+    def test_jamais_envoye_a_l_ia(self):
+        self.charger()
+        t = Compte.objects.get(nom="Ehpad Les Tilleuls")
+        client = mock.Mock()
+        with self.assertRaises(redaction.FicheHorsIA):
+            redaction.rediger_ia(t, t.contact_principal(), "email", "direct", "", client=client)
+        client.beta.messages.parse.assert_not_called()
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "factice"}), mock.patch.object(redaction, "rediger_ia") as ia:
+            rep = self.client.get(reverse("prospection:compte", args=[t.pk]) + "?ia=1")
+        ia.assert_not_called()
+        self.assertContains(rep, "jamais envoyée à l&#x27;IA")
+
+    def test_planifier_et_sequence(self):
+        self.charger()
+        rs = list(Reconquete.objects.filter(etat="a_relancer"))
+        n = R.planifier(rs, 1, [self.m, self.s], date(2027, 1, 1))
+        self.assertEqual(n, len(rs))
+        t = Tache.objects.filter(origine="Reconquête").order_by("echeance")
+        self.assertEqual(t[0].echeance, date(2027, 1, 4))  # 1er janvier férié, puis week-end
+        self.assertEqual({x.assignee for x in t}, {self.m, self.s})
+        self.assertEqual(R.planifier(rs, 1, [self.m]), 0)  # pas de doublon
+        rq = Reconquete.objects.get(compte__nom="Ehpad Les Tilleuls")
+        n, refus = R.inscrire([rq], self.m)
+        self.assertEqual(n, 1)
+        rq.refresh_from_db()
+        self.assertEqual(rq.etat, "contacte")
+        etape = R.sequence_pour("recyclage").etapes.order_by("ordre").first()
+        k = Contact.objects.get(email="c.martin@tilleuls.fr")
+        objet, corps = seq_service.rediger_etape(etape, k)
+        self.assertIn("Recyclage Incendie / évacuation", objet)
+        self.assertIn("formation Incendie / évacuation avec FORMA'ST en 09/2024", corps)
+        self.assertNotIn("{", corps)
+        # une fiche ordinaire garde des textes propres
+        autre = Contact.objects.create(compte=self.c, prenom="Ana", nom="Lopez", email="ana@ex.fr")
+        self.assertNotIn("{", seq_service.rediger_etape(etape, autre)[1])
+
+    def test_etats_ouvrent_et_gagnent_l_affaire(self):
+        self.charger()
+        rq = Reconquete.objects.get(motif="devis")
+        R.changer(rq, "devis", self.m)
+        self.assertEqual((rq.affaire.etape, rq.affaire.montant), ("devis", Decimal("1500")))
+        R.changer(rq, "signe", self.m)
+        rq.affaire.refresh_from_db()
+        self.assertEqual(rq.affaire.etape, "gagnee")
+
+    def test_ecran_vide_import_et_actions(self):
+        rep = self.client.get(reverse("suivi:reconquete"))
+        self.assertContains(rep, "Chargez votre fichier de reconquête")
+        f = SimpleUploadedFile("relances.xlsx", classeur_fictif())
+        rep = self.client.post(reverse("suivi:reconquete"), {"action": "importer", "fichier": f}, follow=True)
+        self.assertContains(rep, "Le fichier n&#x27;est pas conservé")
+        self.assertContains(rep, "pour janvier")
+        self.assertContains(rep, "Ehpad Les Tilleuls")
+        rep = self.client.get(reverse("suivi:reconquete") + "?typo=Collectivités")
+        self.assertContains(rep, "Mairie de Villebon")
+        self.assertNotContains(rep, "Ehpad Les Tilleuls</b>")
+        rq = Reconquete.objects.get(motif="devis")
+        self.client.post(reverse("suivi:reconquete"), {"un": f"{rq.pk}:typologie", f"typo_{rq.pk}": "Commerce et services"})
+        rq.refresh_from_db()
+        self.assertEqual(rq.typologie, "Commerce et services")
+        self.client.post(reverse("suivi:reconquete"), {"un": f"{rq.pk}:contacte"})
+        rq.refresh_from_db()
+        self.assertEqual(rq.etat, "contacte")
+        rep = self.client.post(reverse("suivi:reconquete"), {"action": "planifier", "priorite": "1", "par_jour": "5",
+                                                             "personnes": [self.m.pk, self.s.pk]}, follow=True)
+        self.assertContains(rep, "planifié")
+        rep = self.client.post(reverse("suivi:reconquete"), {"action": "importer",
+                                                             "fichier": SimpleUploadedFile("x.csv", b"a;b")}, follow=True)
+        self.assertContains(rep, "Déposez le classeur Excel")

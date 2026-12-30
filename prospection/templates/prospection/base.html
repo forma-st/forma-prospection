@@ -22,6 +22,7 @@
     <a href="{% url 'prospection:reponses' %}" class="{% if n == 'reponses' %}on{% endif %}"><span class="lbl">{% icone 'reponses' %}<span>Réponses</span></span>{% if nb_reponses %}<span class="badge">{{ nb_reponses }}</span>{% endif %}</a>
     <a href="{% url 'prospection:statistiques' %}" class="{% if n == 'statistiques' %}on{% endif %}"><span class="lbl">{% icone 'stats' %}<span>Statistiques</span></span></a>
     <div class="grp">Suivi commercial</div>
+    <a href="{% url 'suivi:reconquete' %}" class="{% if n == 'reconquete' %}on{% endif %}"><span class="lbl">{% icone 'spark' %}<span>Reconquête</span></span></a>
     <a href="{% url 'suivi:pilotage' %}" class="{% if n == 'pilotage' %}on{% endif %}"><span class="lbl">{% icone 'pilotage' %}<span>Pilotage</span></span></a>
     <a href="{% url 'suivi:pipeline' %}" class="{% if n == 'pipeline' or n == 'affaire' or n == 'nouvelle' %}on{% endif %}"><span class="lbl">{% icone 'affaires' %}<span>Affaires</span></span></a>
     <a href="{% url 'suivi:equipe' %}" class="{% if n == 'equipe' %}on{% endif %}"><span class="lbl">{% icone 'equipe' %}<span>Équipe</span></span></a>

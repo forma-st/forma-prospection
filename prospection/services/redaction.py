@@ -211,12 +211,18 @@ class BudgetIAAtteint(Exception):
     pass
 
 
+class FicheHorsIA(Exception):
+    pass
+
+
 def rediger_ia(c: Compte, contact: Contact | None, canal: str, ton: str, consigne: str, client=None, utilisateur=None) -> dict:
     import anthropic
 
     from ..models import ProfilEntreprise
     from . import couts_ia
 
+    if c.ia_exclue:  # garde-fou : une fiche confidentielle ne quitte jamais l'outil
+        raise FicheHorsIA("Fiche confidentielle : elle n'est jamais envoyée à l'IA.")
     if couts_ia.budget_atteint():
         raise BudgetIAAtteint("Budget IA du mois atteint : l'IA reprendra le mois prochain (ou relevez le budget dans « Coûts IA »).")
 

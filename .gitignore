@@ -9,3 +9,8 @@ sauvegardes/
 diagnostic_francetravail.txt
 enrichissement.lock
 cache/
+
+# Fichiers clients : jamais dans le dépôt
+*.xlsx
+*.xls
+*.csv

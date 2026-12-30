@@ -21,10 +21,17 @@ class InscriptionImpossible(Exception):
     pass
 
 
+# Autres modules (suivi : reconquête) : fonctions (compte, contact) -> variables en plus, toujours toutes présentes.
+VARIABLES_EN_PLUS: list = []
+
+
 def _variables(c: Compte, k: Contact) -> dict:
     g = c.signal_principal()
     nominatif = k.role != "standard"
-    return {"entreprise": c.nom, "prenom": (k.prenom or k.nom) if nominatif else "", "nom": k.nom if nominatif else "",
+    v = {}
+    for f in VARIABLES_EN_PLUS:
+        v.update(f(c, k))
+    return v | {"entreprise": c.nom, "prenom": (k.prenom or k.nom) if nominatif else "", "nom": k.nom if nominatif else "",
             "besoin_sst": besoin(c)["sst"], "ville": c.ville or "",
             "salutation": f"Bonjour {k.prenom} {k.nom}," if nominatif and k.prenom else "Bonjour,",
             "signature": redaction.SIGNATURE.strip("\n"),

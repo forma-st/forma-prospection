@@ -1,0 +1,151 @@
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
+{% block titre %}Reconquête{% endblock %}
+{% block contenu %}
+<div class="top"><div class="t"><h1>Reconquête clients</h1>
+  <div class="sub">Anciens clients et devis sans suite : les relancer, obtenir un devis, signer.</div></div>
+  <details class="rq-import"><summary class="btn ghost">Importer le fichier</summary>
+    <form method="post" enctype="multipart/form-data" class="card rq-import-f">{% csrf_token %}<input type="hidden" name="action" value="importer">
+      <label>Classeur de reconquête (.xlsx)<input type="file" name="fichier" accept=".xlsx" required></label>
+      <p class="small muted">Feuilles « Clients à relancer », « Devis sans suite », « À retirer ou vérifier ». Le fichier est lu puis effacé : seules les données utiles restent. Un nouvel import met à jour sans perdre l'avancement.</p>
+      <button class="btn">Importer</button></form></details>
+</div>
+
+{% if not s.total %}
+<section class="card rq-hero rq-vide">
+  <h2 class="rq-titre">Chargez votre fichier de reconquête</h2>
+  <p>Anciens clients et devis restés sans réponse : l'outil les classe par priorité et prépare vos appels de janvier.</p>
+  <form method="post" enctype="multipart/form-data" class="row">{% csrf_token %}<input type="hidden" name="action" value="importer">
+    <input type="file" name="fichier" accept=".xlsx" required aria-label="Classeur de reconquête"><button class="btn">Importer le fichier</button></form>
+</section>
+{% else %}
+
+<section class="card rq-hero" aria-labelledby="rq-titre">
+  <div class="rq-accroche">
+    <h2 class="rq-titre" id="rq-titre">{{ s.nb_prio }} relance{{ s.nb_prio|pluralize }} prioritaire{{ s.nb_prio|pluralize }} pour janvier</h2>
+    <p class="rq-preuve"><b>{{ s.potentiel_prio|keur }}</b> de potentiel. {{ s.sans_signature }} ancien{{ s.sans_signature|pluralize }} client{{ s.sans_signature|pluralize }} n'{{ s.sans_signature|pluralize:"a,ont" }} rien signé depuis {{ s.annee }}. Ces clients vous ont acheté <b>{{ s.ca_historique|keur }}</b> depuis 2021.</p>
+  </div>
+  <form method="post" class="rq-cta" id="planifier">{% csrf_token %}<input type="hidden" name="action" value="planifier"><input type="hidden" name="priorite" value="1">
+    <button class="btn rq-btn">Planifier les appels de janvier</button>
+    <div class="rq-reglages small">
+      <label class="row">Appels par jour <input type="number" name="par_jour" value="6" min="1" max="40" class="rq-num"></label>
+      <label class="row">À partir du <input type="date" name="debut" value="{{ debut|date:'Y-m-d' }}"></label>
+      <fieldset class="row rq-qui"><legend class="sr-only">Répartir entre</legend><span class="muted">Répartir entre</span>
+        {% for p in personnes %}<label class="row"><input type="checkbox" name="personnes" value="{{ p.pk }}" checked> {{ p.first_name|default:p.username }}</label>{% endfor %}</fieldset>
+    </div>
+  </form>
+  {% if s.prio_email %}<form method="post" class="rq-second">{% csrf_token %}<input type="hidden" name="action" value="inscrire"><input type="hidden" name="priorite" value="1">
+    <button class="btn sec sm">Préparer l'e-mail de relance pour {{ s.prio_email }} contact{{ s.prio_email|pluralize }}</button>
+    <span class="small muted">Séquence adaptée au motif. Chaque e-mail attend votre validation.</span></form>{% endif %}
+</section>
+
+<div class="kpis rq-kpis">
+  <div class="kpi"><span class="v">{{ s.potentiel|keur }}</span><span class="l">potentiel à reconquérir ({{ s.actifs }} fiches)</span></div>
+  <div class="kpi"><span class="v">{{ s.recyclages }}</span><span class="l">recyclages dépassés</span></div>
+  <div class="kpi"><span class="v">{{ s.devis_montant|keur }}</span><span class="l">en {{ s.devis_nb }} devis sans suite</span></div>
+  <div class="kpi"><span class="v">{% if s.contactes %}{{ s.taux }} %{% else %}—{% endif %}</span><span class="l">{% if s.contactes %}signés sur contactés · {{ s.ca_signe|keur }} signés{% else %}transformation : pas encore de relance{% endif %}</span></div>
+</div>
+
+<ol class="rq-etapes" aria-label="Avancement">
+  <li><span class="v">{{ s.etats.a_relancer|default:0 }}</span> à relancer</li>
+  <li><span class="v">{{ s.contactes }}</span> contactés</li>
+  <li><span class="v">{{ s.rdv }}</span> RDV ou besoin</li>
+  <li><span class="v">{{ s.devis_envoyes }}</span> devis envoyés</li>
+  <li class="fin"><span class="v">{{ s.signes }}</span> signés</li>
+</ol>
+
+<section class="card" aria-labelledby="rq-liste">
+  <div class="row between"><h2 id="rq-liste">Liste de travail</h2><span class="small muted">{{ nb_vue }} fiche{{ nb_vue|pluralize }}{% if nb_vue > 300 %} · 300 premières affichées{% endif %}</span></div>
+  <nav class="tabs" aria-label="Motif">
+    <a href="?{% if typo %}typo={{ typo|urlencode }}&{% endif %}{% if sans_sign %}ss=1{% endif %}" class="{% if not motif %}on{% endif %}">Tous</a>
+    {% for k, l in motifs %}<a href="?motif={{ k }}{% if typo %}&typo={{ typo|urlencode }}{% endif %}{% if sans_sign %}&ss=1{% endif %}" class="{% if motif == k %}on{% endif %}">{{ l }}</a>{% endfor %}
+  </nav>
+  <form method="get" class="row rq-filtres">
+    {% if motif %}<input type="hidden" name="motif" value="{{ motif }}">{% endif %}
+    <label class="row">Secteur <select name="typo" onchange="this.form.submit()"><option value="">Tous les secteurs</option>
+      {% for t, n in typologies %}<option value="{{ t }}" {% if t == typo %}selected{% endif %}>{{ t }} ({{ n }})</option>{% endfor %}</select></label>
+    <label class="row">État <select name="etat" onchange="this.form.submit()"><option value="">En cours</option>
+      {% for k, l in etats %}<option value="{{ k }}" {% if k == etat %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="row">Trier par <select name="tri" onchange="this.form.submit()">
+      {% for k, l in ":priorité,potentiel:potentiel,echeance:échéance la plus ancienne,nom:nom"|split_pairs %}<option value="{{ k }}" {% if k == tri %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="row"><input type="checkbox" name="ss" value="1" {% if sans_sign %}checked{% endif %} onchange="this.form.submit()"> Rien signé depuis {{ s.annee }}</label>
+    <noscript><button class="btn sm ghost">Filtrer</button></noscript>
+  </form>
+  {% if typologies %}<div class="bilan rq-secteurs" aria-label="Secteurs">{% for t, n in typologies %}<a class="chip {% if t == typo %}info{% endif %}" href="?typo={{ t|urlencode }}{% if motif %}&motif={{ motif }}{% endif %}{% if sans_sign %}&ss=1{% endif %}">{{ t }} · {{ n }}</a>{% endfor %}</div>{% endif %}
+
+  {% if vue %}
+  <form method="post" id="rq-lot">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}">
+  <div class="rq-lot row" role="group" aria-label="Pour les fiches cochées">
+    <span class="small muted">Fiches cochées :</span>
+    <button class="btn sm" name="action" value="planifier">Planifier un appel</button><input type="hidden" name="par_jour" value="6">
+    {% for p in personnes %}<input type="hidden" name="personnes" value="{{ p.pk }}">{% endfor %}
+    <button class="btn sm sec" name="action" value="inscrire">Préparer l'e-mail</button>
+    <button class="btn sm ghost" name="action" value="contacte">Contactés</button>
+    <button class="btn sm ghost" name="action" value="plus_tard">Pas maintenant</button>
+  </div>
+  <div class="tw"><table class="rq-table"><thead><tr><th class="cb"><input type="checkbox" aria-label="Tout cocher" onclick="document.querySelectorAll('.rq-cb').forEach(c=>c.checked=this.checked)"></th>
+    <th>Établissement</th><th>Pourquoi relancer</th><th class="num">Potentiel</th><th class="hide-m">Contact</th><th>Prochaine étape</th></tr></thead><tbody>
+  {% for x in vue %}{% with r=x.r c=x.c %}<tr>
+    <td class="cb"><input type="checkbox" class="rq-cb" name="ids" value="{{ r.pk }}" aria-label="Choisir {{ c.nom }}"></td>
+    <td class="rq-nom"><a href="{% url 'prospection:compte' c.pk %}"><b>{{ c.nom }}</b></a>
+      <div class="small muted">{{ x.typo }}{% if c.ville %} · {{ c.ville }}{% endif %}</div>
+      {% if x.prio %}<span class="chip warn">Priorité janvier</span>{% endif %}{% if r.a_verifier %} <span class="chip" title="{{ r.a_verifier }}">À vérifier</span>{% endif %}</td>
+    <td class="rq-motif">{% if r.motif == 'recyclage' %}<b>Recyclage {{ r.recyclage|default:"à prévoir" }}</b>
+        <div class="small {% if x.retard %}rq-retard{% else %}muted{% endif %}">{% if r.echeance %}échéance {{ r.echeance|date:"m/Y" }}{% endif %}{% if x.formation.0 %} · formé en {{ x.formation.1 }}{% endif %}</div>
+      {% elif r.motif == 'sans_achat' %}<b>Sans achat depuis {{ r.dernier_achat|date:"m/Y" }}</b>
+        <div class="small muted">{% if x.formation.0 %}{{ x.formation.0 }} ({{ x.formation.1 }}){% else %}client depuis {{ r.premier_achat|date:"Y" }}{% endif %}</div>
+      {% else %}<b>{{ r.nb_devis }} devis sans suite</b>
+        <div class="small muted">{{ r.formations_proposees|truncatechars:48 }}{% if r.dernier_devis %} · {{ r.dernier_devis|date:"m/Y" }}{% endif %}</div>{% endif %}
+      {% if not x.sans_signature %}<div class="small muted">a signé en {{ s.annee }} ou après</div>{% endif %}</td>
+    <td class="num nowrap rq-pot"><b>{{ x.potentiel|keur }}</b><div class="small muted">{% if r.motif == 'devis' %}par devis{% else %}par an{% endif %}</div></td>
+    <td class="hide-m small">{% if x.contact %}{{ x.contact.nom_complet|default:"Standard" }}<div class="muted">{% if x.email %}e-mail{% endif %}{% if x.email and x.tel %} · {% endif %}{% if x.tel %}téléphone{% endif %}{% if not x.email and not x.tel %}coordonnées à trouver{% endif %}</div>{% else %}<span class="chip warn">à trouver</span>{% endif %}</td>
+    <td class="rq-actions">
+      <span class="chip {% if r.etat == 'signe' %}ok{% elif r.etat in 'devis rdv' %}info{% endif %}">{{ r.get_etat_display }}</span>
+      {% if r.etat == 'a_relancer' %}<button class="btn sm sec" name="un" value="{{ r.pk }}:contacte">Contacté</button>
+      {% elif r.etat == 'contacte' %}<button class="btn sm sec" name="un" value="{{ r.pk }}:rdv">Besoin confirmé</button>
+      {% elif r.etat == 'rdv' %}<button class="btn sm sec" name="un" value="{{ r.pk }}:devis">Devis envoyé</button>
+      {% elif r.etat == 'devis' %}<button class="btn sm sec" name="un" value="{{ r.pk }}:signe">Signé</button>{% endif %}
+      {% if r.affaire %}<a class="small" href="{% url 'suivi:affaire' r.affaire.pk %}">Affaire</a>{% endif %}
+      <details class="rq-plus"><summary class="small" aria-label="Autres actions pour {{ c.nom }}">Plus</summary><div class="rq-menu">
+        {% for k, l in etats %}{% if k != r.etat %}<button class="btn sm ghost" name="un" value="{{ r.pk }}:{{ k }}">{{ l }}</button>{% endif %}{% endfor %}
+        <label class="small">Secteur <select name="typo_{{ r.pk }}">{% for t in toutes_typologies %}<option value="{{ t }}" {% if t == x.typo %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+        <button class="btn sm ghost" name="un" value="{{ r.pk }}:typologie">Changer le secteur</button>
+        {% if r.remarque %}<p class="small muted">{{ r.remarque|linebreaksbr }}</p>{% endif %}
+      </div></details>
+    </td></tr>{% endwith %}{% endfor %}
+  </tbody></table></div>
+  </form>
+  {% else %}<p class="muted">Aucune fiche pour ces filtres. <a href="{% url 'suivi:reconquete' %}">Tout afficher</a></p>{% endif %}
+</section>
+
+<section class="card" aria-labelledby="rq-arg">
+  <h2 id="rq-arg">Quoi dire au téléphone</h2>
+  <div class="grid g3 rq-arg">{% for a in argumentaire %}<div>
+    <h3>{{ a.titre }}</h3>
+    <p class="rq-ouv">{{ a.ouverture }}</p>
+    <p class="small"><b>Question clé :</b> {{ a.question }}</p>
+    <dl class="rq-obj">{% for o, rep in a.objections %}<dt>{{ o }}</dt><dd>{{ rep }}</dd>{% endfor %}</dl>
+  </div>{% endfor %}</div>
+  <div class="rq-fin row between">
+    <p><b>Objectif : un devis signé d'ici fin janvier.</b> Un appel bien préparé vaut mieux que trois e-mails.</p>
+    <div class="row"><a class="btn" href="#planifier">Planifier les appels</a><a class="btn ghost" href="{% url 'suivi:guide' %}">Guide de vente</a></div>
+  </div>
+</section>
+
+<section class="card rq-rgpd" aria-labelledby="rq-rgpd">
+  <h2 id="rq-rgpd">Données et confidentialité</h2>
+  <ul class="small">
+    <li>Ces fiches sont marquées <b>Hors IA</b> : leur contenu n'est jamais envoyé à un service d'IA. Le fichier importé n'est pas conservé.</li>
+    <li>L'opposition est vérifiée à l'import et à chaque envoi. Chaque e-mail indique d'où viennent les coordonnées et comment ne plus rien recevoir.</li>
+    <li>Repère CNIL : sans échange depuis plus de {{ delai_rgpd }} ans, on ne relance plus et on supprime les contacts.</li>
+  </ul>
+  {% if s.hors_delai %}<div class="rq-purge">
+    <p><b>{{ s.hors_delai|length }} établissement{{ s.hors_delai|length|pluralize }} sans échange depuis plus de {{ delai_rgpd }} ans.</b> Ces fiches sont exclues des relances.</p>
+    <details><summary class="small">Voir la liste</summary><p class="small muted">{% for x in s.hors_delai %}{{ x.c.nom }} ({{ x.reference|date:"m/Y" }}){% if not forloop.last %}, {% endif %}{% endfor %}</p></details>
+    <form method="post" onsubmit="return confirm('Supprimer les contacts et les données de reconquête de ces {{ s.hors_delai|length }} établissements ? Cette action est définitive.')">{% csrf_token %}
+      <input type="hidden" name="action" value="purger"><button class="btn sm ghost">Supprimer leurs contacts</button></form>
+  </div>{% endif %}
+  {% if s.a_verifier %}<div class="rq-purge"><p><b>{{ s.a_verifier|length }} fiche{{ s.a_verifier|length|pluralize }} à vérifier</b> d'après le constat comptable, avant de relancer :</p>
+    <ul class="small">{% for x in s.a_verifier|slice:":12" %}<li><a href="{% url 'prospection:compte' x.c.pk %}">{{ x.c.nom }}</a> : {{ x.r.a_verifier|linebreaksbr }}</li>{% endfor %}</ul></div>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

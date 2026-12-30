@@ -195,3 +195,42 @@ class TableauBord(models.Model):
 
     class Meta:
         verbose_name = "tableau de bord"
+
+
+class Reconquete(models.Model):
+    """Un ancien client ou un devis sans suite à relancer (fichier de reconquête). Données chiffrées issues de la
+    comptabilité : la fiche liée est marquée « Hors IA » et rien de ce fichier n'est envoyé à l'IA."""
+
+    MOTIFS = [("recyclage", "Recyclage dépassé"), ("sans_achat", "Sans achat depuis plus d'un an"), ("devis", "Devis sans suite")]
+    ETATS = [("a_relancer", "À relancer"), ("contacte", "Contacté"), ("rdv", "RDV ou besoin confirmé"), ("devis", "Devis envoyé"),
+             ("signe", "Signé"), ("plus_tard", "Pas maintenant"), ("perdu", "Sans suite"), ("retire", "Retiré de la liste")]
+    compte = models.ForeignKey("prospection.Compte", on_delete=models.CASCADE, related_name="reconquetes")
+    motif = models.CharField(max_length=12, choices=MOTIFS)
+    etat = models.CharField(max_length=12, choices=ETATS, default="a_relancer", db_index=True)
+    typologie = models.CharField("Typologie (choisie à la main)", max_length=60, blank=True,
+                                 help_text="Vide : déduite du code NAF ou du nom de l'établissement.")
+    premier_achat = models.DateField(null=True, blank=True)
+    dernier_achat = models.DateField(null=True, blank=True)
+    ca_avant = models.DecimalField("CA HT 2021-2024", max_digits=11, decimal_places=2, default=0)
+    ca_par_annee = models.JSONField("CA HT par année", default=dict, blank=True)
+    formations = models.TextField("Formations achetées", blank=True)
+    recyclage = models.CharField("Prochain recyclage", max_length=80, blank=True)
+    echeance = models.DateField("Échéance du recyclage", null=True, blank=True)
+    nb_devis = models.PositiveSmallIntegerField(default=0)
+    dernier_devis = models.DateField(null=True, blank=True)
+    montant_devis = models.DecimalField("Montant HT des devis", max_digits=11, decimal_places=2, default=0)
+    formations_proposees = models.CharField(max_length=255, blank=True)
+    dernier_echange = models.DateField(null=True, blank=True)
+    remarque = models.TextField(blank=True)
+    a_verifier = models.TextField("À vérifier (constat comptable)", blank=True)
+    affaire = models.ForeignKey(Affaire, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    etat_le = models.DateTimeField(default=timezone.now)
+    source = models.CharField(max_length=120, blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "reconquête"
+        constraints = [models.UniqueConstraint(fields=["compte", "motif"], name="reconquete_unique_par_motif")]
+
+    def __str__(self):
+        return f"{self.compte.nom} · {self.get_motif_display()}"

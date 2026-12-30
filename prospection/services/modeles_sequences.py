@@ -17,6 +17,8 @@ VARIABLES = [
     ("salutation", "Bonjour Prénom Nom, (ou Bonjour,)"), ("prenom", "Prénom du contact"), ("nom", "Nom du contact"),
     ("entreprise", "Nom de l'entreprise"), ("ville", "Ville"), ("besoin_sst", "Nombre de SST conseillé"),
     ("signal", "Signal principal de la fiche"), ("signature", "Votre signature"),
+    ("rappel_formation", "Reconquête : « Votre dernière formation avec nous : … »"), ("recyclage", "Reconquête : formation à recycler"),
+    ("rappel_devis", "Reconquête : « Nous vous avions adressé un devis en … »"),
 ]
 NOMS_VARIABLES = {v for v, _ in VARIABLES}
 
