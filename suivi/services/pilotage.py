@@ -79,6 +79,46 @@ def a_decider(jour: date | None = None, treso: dict | None = None) -> list[Decis
     return sorted(d, key=lambda x: (GRAVITE[x.gravite], -x.enjeu))
 
 
+def _taux(a: float, b: float) -> int | None:
+    return round(100 * a / b) if b else None
+
+
+def entonnoir(debut: date, sem: dict) -> list[dict]:
+    """Les quatre marches de la semaine, avec le taux de passage depuis la marche précédente."""
+    signees = Affaire.objects.filter(etape="gagnee", close_le__gte=debut).count()
+    marches = [("Appels notés", sem["appels"], ""), ("RDV fixés", sem["rdv"], ""), ("Devis envoyés", sem["devis"], ""),
+               ("Affaires signées", signees, en_euros(sem["signe"]) if sem["signe"] else "")]
+    out = []
+    for i, (lib, n, montant) in enumerate(marches):
+        out.append({"libelle": lib, "n": n, "montant": montant, "taux": _taux(n, marches[i - 1][1]) if i else None})
+    return out
+
+
+def affaires_a_pousser(jour: date, n: int = 5) -> list[dict]:
+    """Les affaires en cours au plus gros montant pondéré, avec leur prochaine action."""
+    from .affaires import etat_action
+    qs = sorted(Affaire.objects.filter(etape__in=regles.EN_COURS).select_related("compte", "prochaine_tache", "responsable"),
+                key=lambda a: -a.pondere)[:n]
+    return [{"a": a, "etape": regles.LIBELLES[a.etape], "action": etat_action(a, jour)} for a in qs]
+
+
+def accroche(t: dict) -> dict:
+    """Phrase d'ouverture : ce qui est en jeu et ce qui presse. Faits du tableau uniquement."""
+    urgentes = [d for d in t["decisions"] if d.gravite == "bad"]
+    if t["nb_affaires"]:
+        titre = f"{en_euros(t['pondere'])} en jeu sur {t['nb_affaires']} affaire{'s' if t['nb_affaires'] > 1 else ''}."
+    else:
+        titre = "Aucune affaire en cours."
+    if urgentes:
+        suite = f"{len(urgentes)} point{'s' if len(urgentes) > 1 else ''} urgent{'s' if len(urgentes) > 1 else ''} à traiter."
+    elif t["decisions"]:
+        suite = f"{len(t['decisions'])} point{'s' if len(t['decisions']) > 1 else ''} à décider, rien d'urgent."
+    else:
+        suite = "Rien d'urgent : toutes les affaires ont une action à jour."
+    premiere = t["decisions"][0] if t["decisions"] else None
+    return {"titre": titre, "suite": suite, "premiere": premiere}
+
+
 def tableau(jour: date | None = None) -> dict:
     jour = jour or timezone.localdate()
     treso = tresorerie.semaines(jour)
@@ -97,10 +137,29 @@ def tableau(jour: date | None = None) -> dict:
     }
 
 
-def resume_texte(jour: date | None = None) -> str:
-    """Résumé du lundi, en texte brut, pour le courriel."""
+def tableau_complet(jour: date | None = None) -> dict:
+    """Tableau de l'écran Pilotage : tableau() plus l'accroche, l'entonnoir, les affaires à pousser, l'équipe et les objections."""
+    from . import objections, reconquete
     jour = jour or timezone.localdate()
     t = tableau(jour)
+    t["accroche"] = accroche(t)
+    t["entonnoir"] = entonnoir(t["debut_semaine"], t["semaine"])
+    t["a_pousser"] = affaires_a_pousser(jour)
+    t["equipe"] = sorted(activite.compteurs(t["debut_semaine"]), key=lambda x: (-x["signe"], -x["devis"], -x["rdv"], -x["appels"]))
+    t["objections"] = objections.recentes(7)[:3]
+    from ..models import Reconquete
+    rq = reconquete.synthese(reconquete.lignes(jour)) if Reconquete.objects.exists() else None
+    t["reconquete"] = rq and {"total": rq["actifs"], "contactes": rq["contactes"], "rdv": rq["rdv"], "signes": rq["signes"],
+                              "nb_prio": rq["nb_prio"], "part": _taux(rq["contactes"], rq["actifs"]) or 0}
+    t["budget_part"] = min(t["taux_budget"], 100) if t["taux_budget"] is not None else None
+    t["resume"] = resume_texte(jour, t)
+    return t
+
+
+def resume_texte(jour: date | None = None, t: dict | None = None) -> str:
+    """Résumé du lundi, en texte brut, pour le courriel."""
+    jour = jour or timezone.localdate()
+    t = t or tableau(jour)
     lignes = [f"Pilotage FORMA'ST, semaine du {t['debut_semaine']:%d/%m/%Y}", ""]
     lignes.append(f"Facturé {jour.year} : {en_euros(t['facture_annee'])}" + (f" ({t['taux_budget']} % du budget)" if t["taux_budget"] is not None else ""))
     lignes.append(f"À encaisser : {en_euros(t['totaux']['a_encaisser'])}, dont {en_euros(t['totaux']['en_retard'])} en retard")

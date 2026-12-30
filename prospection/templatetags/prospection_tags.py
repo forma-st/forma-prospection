@@ -74,6 +74,16 @@ ICONES = {
     "guide": '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M9 7h6"/>',
     "agenda": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/>',
     "spark": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+    "reconquete": '<path d="M20 12a8 8 0 0 1-13.7 5.7M4 12a8 8 0 0 1 13.7-5.7"/><path d="M18 3v4h-4M6 21v-4h4"/>',
+    "demandes": '<path d="M4 13.5l2.2-8h11.6l2.2 8v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M12 7v6M9.5 10.5L12 13l2.5-2.5"/>',
+    "ajouter": '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>',
+    "campagnes": '<path d="M4 10v4a1 1 0 0 0 1 1h2l6 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
+    "factures": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M12.5 11v6M10 14.5l2.5 2.5 2.5-2.5"/>',
+    "tresorerie": '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 14.5h2"/>',
+    "chevron": '<path d="M9 6l6 6-6 6"/>',
+    "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    "replier": '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M9.5 4v16"/><path d="M15.5 10l-2 2 2 2"/>',
+    "fermer": '<path d="M6 6l12 12M18 6L6 18"/>',
     "clock": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
 }
 
@@ -83,6 +93,12 @@ def icone(nom, classe=""):
     from django.utils.safestring import mark_safe
     return mark_safe(f'<svg class="ic {classe}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" '
                      f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONES.get(nom, ICONES["spark"])}</svg>')
+
+
+@register.simple_tag(takes_context=True)
+def menu_lateral(context):
+    from ..menu import groupes
+    return groupes(context)
 
 
 @register.filter

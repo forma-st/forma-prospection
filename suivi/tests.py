@@ -842,3 +842,44 @@ class ImportSansRetrait(Reconquetes):
         rep = self.client.post(reverse("suivi:reconquete"), {"action": "importer", "fichier": SimpleUploadedFile("r.xlsx", b.getvalue())}, follow=True)
         self.assertEqual(rep.status_code, 200)
         self.assertContains(rep, "0 retirés et 1 à vérifier")
+
+
+class TableauDeBordPilotage(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user("matthieu", password="x", first_name="Matthieu")
+        self.client.force_login(self.u)
+
+    def test_etat_vide(self):
+        rep = self.client.get(reverse("suivi:pilotage"))
+        self.assertEqual(rep.status_code, 200)
+        self.assertContains(rep, "Aucune affaire en cours.")
+        self.assertContains(rep, "De l'appel à la signature, cette semaine")
+        self.assertContains(rep, "Ouvrir Ma journée")
+        self.assertContains(rep, "Le point du lundi")
+
+    def test_accroche_entonnoir_et_affaires(self):
+        from .services import pilotage
+        c = Compte.objects.create(nom="Ehpad Les Tilleuls", ville="Lyon")
+        Affaire.objects.create(compte=c, intitule="SST initial", montant=10000, etape="nego", responsable=self.u)
+        for _ in range(4):
+            Activite.objects.create(compte=c, type="appel", texte="Appel : pas de réponse", utilisateur=self.u)
+        t = pilotage.tableau_complet()
+        self.assertIn("en jeu sur 1 affaire.", t["accroche"]["titre"])
+        self.assertEqual([m["n"] for m in t["entonnoir"]][:1], [4])
+        self.assertEqual(t["entonnoir"][1]["taux"], 0)
+        self.assertEqual(t["a_pousser"][0]["a"].compte.nom, "Ehpad Les Tilleuls")
+        rep = self.client.get(reverse("suivi:pilotage"))
+        self.assertContains(rep, "Affaires à faire avancer")
+        self.assertContains(rep, "Ehpad Les Tilleuls")
+        self.assertContains(rep, "Aucune prochaine action")
+
+    def test_menu_groupes_et_page_active(self):
+        rep = self.client.get(reverse("suivi:pilotage"))
+        self.assertContains(rep, 'aria-current="page"', count=1)
+        self.assertContains(rep, 'id="nav-replier"')
+        self.assertContains(rep, 'aria-controls="ng-vendre"')
+        self.assertNotContains(rep, "Utilisateurs")  # réservé aux administrateurs
+        from prospection.menu import MENU
+        noms = [p[0] for _, _, _, _, pages in MENU for p in pages]
+        self.assertEqual(len(noms), len(set(noms)))
+        self.assertIn('aria-expanded="true" aria-controls="ng-vendre"', rep.content.decode())

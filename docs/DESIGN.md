@@ -55,11 +55,14 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 | Jauge à repère | `.jauge` > `i` (avancement) + `b.repere` (rythme attendu) | Objectif face à un rythme |
 | Frise | `ol.frise` > `li.frise-m.e-ok / e-proche / e-sous / e-encours`, info-bulle `.gr-bulle`, légende obligatoire | Un état par période (mois face au budget) |
 | Liste à barres | `ol.barlist` (barre de fond `.barlist-b`, nom, montant, part) | Classements (meilleurs clients) |
+| Menu latéral | `prospection/menu.py` (groupes, pages, icônes, badges) affiché par `{% menu_lateral %}` ; groupes `.ng` repliables (`.ng-t[aria-expanded]`), page active `aria-current="page"` + liseré d'accent | Toute nouvelle page s'ajoute dans `menu.py`, jamais dans le gabarit |
+| Accroche de pilotage | `.pl-hero` : phrase `.pl-titre` (faits du tableau), suite, une action principale, preuves `.pl-preuve` | En tête d'un tableau de bord |
+| Entonnoir | `ol.pl-marches` : quatre marches, nombre, libellé, taux depuis la marche précédente | Appel → RDV → devis → signature |
 | Graphique | `{% include "suivi/_graphe.html" with g=… %}`, données par `services/graphiques.py` (`serie_temporelle`, `anneau`, `barres_horizontales`) | Barres, courbes, aires : un seul axe, info-bulle au survol, tableau des valeurs |
 
 ## 5. Mise en page
 
-- Navigation latérale 232 px ; contenu `.wrap` 1 240 px max ; espacement de base 4 px (gaps 4 · 6 · 8 · 12 · 16).
+- Navigation latérale 248 px (`--nav-l`), réductible en icônes (68 px, choix gardé dans le navigateur) ; groupes Au quotidien, Vendre, Mesurer ouverts par défaut, Prospecter, Données, Réglages repliés, le groupe de la page en cours toujours ouvert ; contenu `.wrap` 1 240 px max ; espacement de base 4 px (gaps 4 · 6 · 8 · 12 · 16).
 - Grilles : `.g2` (1,6 / 1), `.g2e` (moitiés), `.g3`. Rayons : voir « Verre » (16 px cartes, 9 px contrôles).
 - Ombres : aucune sur les cartes. Seuls les éléments flottants (menu, barre collante) en ont une.
 
@@ -84,7 +87,7 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 
 ## 7. Responsive
 
-- ≤ 980 px : grilles sur une colonne. ≤ 760 px : navigation en bandeau horizontal, actions secondaires sous le texte.
+- ≤ 980 px : grilles sur une colonne. ≤ 760 px : menu en tiroir (bouton menu en haut à gauche, voile, Échap pour fermer), recherche sur toute la largeur, actions secondaires sous le texte.
 - Cibles tactiles d'au moins 40 px sur les écrans utilisés au téléphone (Ma journée, Signaler, Agenda).
 - Nombres jamais coupés (`td.n { white-space: nowrap }`), tableaux larges défilant dans `.tw`.
 

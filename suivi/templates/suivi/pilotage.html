@@ -1,45 +1,106 @@
 {% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
 {% block titre %}Pilotage{% endblock %}
 {% block contenu %}
-<div class="top"><div class="t"><div class="sub">Le même écran pour toute l'équipe.{% if t.maj %} Factures au {{ t.maj.applique_le|date:"d/m/Y" }} (export importé){% else %} Aucune facture importée{% endif %}, affaires en direct.</div>
+<div class="top"><div class="t"><div class="sub">{% if t.maj %}Factures au {{ t.maj.applique_le|date:"d/m/Y" }}{% else %}Aucune facture importée{% endif %}, affaires et activité en direct.</div>
   <h1>Pilotage, semaine {{ aujourd_hui|date:"W" }}</h1></div>
   <div class="row"><a class="btn ghost" href="{% url 'suivi:reglages' %}">Budget et trésorerie</a><a class="btn sec" href="{% url 'suivi:importer' %}">Importer l'export Pennylane</a></div></div>
 
-<div class="kpis">
-  <div class="kpi">{% if t.treso %}<span class="v {% if t.treso.plus_bas.negatif %}dn{% endif %}">{{ t.treso.plus_bas.solde|keur }}</span><span class="l">trésorerie au plus bas sur 8 semaines (semaine du {{ t.treso.plus_bas.debut|date:"d/m" }})</span>
-    {% else %}<span class="v">—</span><span class="l"><a href="{% url 'suivi:reglages' %}#solde">Saisissez le solde du compte</a> pour estimer la trésorerie</span>{% endif %}</div>
-  <div class="kpi"><span class="v">{{ t.totaux.a_encaisser|keur }}</span><span class="l">à encaisser{% if t.totaux.en_retard %}, dont <a class="dn b" href="{% url 'suivi:impayes' %}">{{ t.totaux.en_retard|keur }} en retard</a>{% endif %}</span></div>
-  <div class="kpi"><span class="v">{{ t.facture_annee|keur }}</span><span class="l">facturé {{ aujourd_hui.year }}{% if t.taux_budget is not None %}, {{ t.taux_budget }} % du budget annuel{% else %} · <a href="{% url 'suivi:reglages' %}">saisir le budget</a>{% endif %}</span></div>
-  <div class="kpi"><span class="v">{{ t.pondere|keur }}</span><span class="l"><a href="{% url 'suivi:pipeline' %}">pipeline pondéré</a>, {{ t.nb_affaires }} affaire{{ t.nb_affaires|pluralize }} en cours</span></div>
-</div>
+{# 1. Ce qui est en jeu, la preuve, l'action #}
+<section class="card pl-hero" aria-labelledby="pl-titre">
+  <div class="pl-acc">
+    <p class="pl-quand">Semaine du {{ t.debut_semaine|date:"d/m" }}</p>
+    <h2 class="pl-titre" id="pl-titre">{{ t.accroche.titre }}</h2>
+    <p class="pl-suite">{{ t.accroche.suite }}</p>
+    <div class="pl-cta">
+      {% if t.accroche.premiere %}<a class="btn pl-btn" href="{{ t.accroche.premiere.lien }}">{{ t.accroche.premiere.action }}</a>
+        <span class="small muted">Priorité : {{ t.accroche.premiere.titre }}</span>
+      {% else %}<a class="btn pl-btn" href="{% url 'prospection:journee' %}">Ouvrir Ma journée</a>{% endif %}
+    </div>
+  </div>
+  <dl class="pl-preuve">
+    <div><dt>Facturé {{ aujourd_hui.year }}</dt><dd><span class="pl-v">{{ t.facture_annee|keur }}</span>
+      {% if t.budget_part is not None %}<span class="jauge" role="img" aria-label="{{ t.taux_budget }} % du budget annuel"><i style="width:{{ t.budget_part }}%"></i></span>
+        <span class="small muted">{{ t.taux_budget }} % du budget annuel</span>
+      {% else %}<a class="small" href="{% url 'suivi:reglages' %}">Saisir le budget annuel</a>{% endif %}</dd></div>
+    <div><dt>Signé cette semaine</dt><dd><span class="pl-v">{{ t.semaine.signe|keur }}</span></dd></div>
+    <div><dt>À encaisser</dt><dd><span class="pl-v">{{ t.totaux.a_encaisser|keur }}</span>
+      {% if t.totaux.en_retard %}<a class="small dn" href="{% url 'suivi:impayes' %}">dont {{ t.totaux.en_retard|keur }} en retard</a>{% endif %}</dd></div>
+  </dl>
+</section>
 
+{# 2. L'entonnoir de la semaine #}
+<section class="card pl-flux" aria-labelledby="pl-flux-t">
+  <div class="row between"><h2 id="pl-flux-t">De l'appel à la signature, cette semaine</h2><a class="small" href="{% url 'suivi:equipe' %}">Détail par personne</a></div>
+  <ol class="pl-marches">{% for m in t.entonnoir %}
+    <li><span class="pl-n">{{ m.n }}</span><span class="pl-lib">{{ m.libelle }}</span>
+      {% if m.montant %}<span class="pl-montant">{{ m.montant }}</span>{% endif %}
+      {% if not forloop.first %}<span class="pl-taux">{% if m.taux is not None %}{{ m.taux }} % de l'étape précédente{% else %}Pas encore de base{% endif %}</span>{% endif %}</li>
+  {% endfor %}</ol>
+  {% if not t.entonnoir.0.n %}<p class="small muted pl-aide">Notez vos appels depuis Ma journée ou une fiche : l'entonnoir se remplit au fil de la semaine.</p>{% endif %}
+</section>
+
+{# 3. Sur quoi agir #}
 <div class="grid g2">
   <section class="card" aria-labelledby="t-dec"><h2 id="t-dec">À décider ou à faire</h2>
-    <p class="small muted" style="margin:-4px 0 6px">Classé par urgence, puis par montant en jeu.</p>
-    {% if t.decisions %}<ol class="decisions">{% for d in t.decisions|slice:":8" %}{% include "suivi/_decision.html" %}{% endfor %}</ol>
-      {% if t.decisions|length > 8 %}<details class="plus"><summary>{{ t.decisions|length|add:-8 }} autre{{ t.decisions|length|add:-8|pluralize }} point{{ t.decisions|length|add:-8|pluralize }}, moins urgent{{ t.decisions|length|add:-8|pluralize }}</summary>
-        <ol class="decisions" start="9">{% for d in t.decisions|slice:"8:" %}{% include "suivi/_decision.html" %}{% endfor %}</ol></details>{% endif %}
+    <p class="small muted pl-intro">Classé par urgence, puis par montant en jeu.</p>
+    {% if t.decisions %}<ol class="decisions">{% for d in t.decisions|slice:":6" %}{% include "suivi/_decision.html" %}{% endfor %}</ol>
+      {% if t.decisions|length > 6 %}<details class="plus"><summary>{{ t.decisions|length|add:-6 }} autre{{ t.decisions|length|add:-6|pluralize }} point{{ t.decisions|length|add:-6|pluralize }}, moins urgent{{ t.decisions|length|add:-6|pluralize }}</summary>
+        <ol class="decisions" start="7">{% for d in t.decisions|slice:"6:" %}{% include "suivi/_decision.html" %}{% endfor %}</ol></details>{% endif %}
     {% else %}<p class="muted">Rien d'urgent : pas de relance due, toutes les affaires ont une action à jour.</p>{% endif %}
   </section>
-  <div class="grid" style="align-content:start">
-    <section class="card" aria-labelledby="t-sem"><h2 id="t-sem">Activité commerciale de la semaine</h2>
-      <dl class="kv sem"><dt>Appels notés</dt><dd>{{ t.semaine.appels }}</dd><dt>RDV fixés</dt><dd>{{ t.semaine.rdv }}</dd>
-        <dt>Devis envoyés</dt><dd>{{ t.semaine.devis }}</dd><dt>Opportunités signalées</dt><dd>{{ t.semaine.apportees }}</dd><dt>Signé</dt><dd>{{ t.semaine.signe|euros:0 }}</dd></dl>
-      <p class="small" style="margin:8px 0 0"><a href="{% url 'suivi:equipe' %}">Détail par personne</a></p></section>
-    <section class="card" id="treso" aria-labelledby="t-treso"><h2 id="t-treso">Trésorerie, 8 semaines</h2>
-      {% if t.treso %}
-      <div class="treso" role="img" aria-label="Solde estimé en fin de semaine, sur 8 semaines">{% for s in t.treso.lignes %}
-        <div class="sem{% if s.negatif %} neg{% endif %}" title="Semaine du {{ s.debut|date:'d/m' }} : +{{ s.entrees|euros:0 }}, −{{ s.sorties|euros:0 }}, solde {{ s.solde|euros:0 }}">
-          <span class="v">{{ s.solde|keur }}</span><i style="height:{{ s.hauteur }}%"></i><span class="d">{{ s.debut|date:"d/m" }}</span></div>{% endfor %}</div>
-      <p class="small muted" style="margin:8px 0 0">Solde du {{ t.treso.solde.au|date:"d/m" }} ({{ t.treso.solde.montant|euros:0 }}), plus les factures à encaisser à leur échéance, moins les charges fixes.
-        {% if t.treso.en_retard_exclu %}Les {{ t.treso.en_retard_exclu|euros:0 }} en retard ne sont pas comptés.{% endif %} Une estimation, pas un rapprochement bancaire.</p>
-      {% else %}<p class="muted">Pour estimer la trésorerie, il faut le solde du compte et les charges fixes du mois (salaires, loyer, URSSAF…).</p>
-      <a class="btn sm sec" href="{% url 'suivi:reglages' %}#solde">Saisir le solde et les charges</a>{% endif %}
-    </section>
-  </div>
+  <section class="card" aria-labelledby="t-pousser"><div class="row between"><h2 id="t-pousser">Affaires à faire avancer</h2><a class="small" href="{% url 'suivi:pipeline' %}">Toutes les affaires</a></div>
+    {% if t.a_pousser %}<ul class="pl-aff">{% for x in t.a_pousser %}
+      <li><a href="{% url 'suivi:affaire' x.a.pk %}"><span class="pl-aff-n"><b>{{ x.a.compte.nom }}</b><span class="small muted">{{ x.etape }}{% if x.a.responsable %}, {{ x.a.responsable.first_name|default:x.a.responsable.username }}{% else %}, à attribuer{% endif %}</span></span>
+        <span class="pl-aff-m">{{ x.a.pondere|keur }}<span class="small muted">pondéré</span></span></a>
+        <span class="pl-act {{ x.action.code }}">{% if x.action.code == "aucune" %}Aucune prochaine action{% else %}{{ x.action.texte }}{% endif %}</span></li>
+    {% endfor %}</ul>
+    {% else %}<p class="muted">Aucune affaire en cours.</p><a class="btn sm sec" href="{% url 'suivi:nouvelle' %}">Créer une affaire</a>{% endif %}
+  </section>
 </div>
 
-<section class="card" aria-labelledby="t-imp"><div class="row between" style="margin-bottom:10px"><h2 id="t-imp">Impayés et relances</h2><a class="small" href="{% url 'suivi:impayes' %}">Tout voir</a></div>
-  {% include "suivi/_impayes_table.html" with lignes=t.impayes maj=t.maj %}
+{# 4. L'équipe, les objections, la reconquête #}
+<div class="grid g3 pl-bas">
+  <section class="card" aria-labelledby="t-eq"><h2 id="t-eq">L'équipe cette semaine</h2>
+    <div class="tw"><table class="pl-eq"><thead><tr><th scope="col">Personne</th><th scope="col" class="n">Appels</th><th scope="col" class="n">RDV</th><th scope="col" class="n">Devis</th><th scope="col" class="n">Signé</th></tr></thead>
+      <tbody>{% for x in t.equipe %}<tr><td>{% initiales x.utilisateur %} {{ x.utilisateur.first_name|default:x.utilisateur.username }}</td>
+        <td class="n">{{ x.appels }}</td><td class="n">{{ x.rdv }}</td><td class="n">{{ x.devis }}</td><td class="n">{{ x.signe|keur }}</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+  <section class="card" aria-labelledby="t-obj"><div class="row between"><h2 id="t-obj">Objections entendues</h2><a class="small" href="{% url 'suivi:guide' %}">Guide de vente</a></div>
+    {% if t.objections %}<dl class="dire pl-obj">{% for o in t.objections %}<dt>« {{ o.objection }} » <span class="small muted">{{ o.n }} fois</span></dt><dd>{{ o.court }}</dd>{% endfor %}</dl>
+    {% else %}<p class="muted small">Aucune objection notée sur 7 jours. Notez-les d'un clic après un appel : elles servent au jeu de rôle du vendredi.</p>{% endif %}
+  </section>
+  <section class="card" aria-labelledby="t-rq"><div class="row between"><h2 id="t-rq">Reconquête</h2><a class="small" href="{% url 'suivi:reconquete' %}">Ouvrir</a></div>
+    {% if t.reconquete %}<p class="pl-v">{{ t.reconquete.contactes }} <span class="small muted">contactés sur {{ t.reconquete.total }}</span></p>
+      <span class="jauge" role="img" aria-label="{{ t.reconquete.part }} % des anciens clients et devis contactés"><i style="width:{{ t.reconquete.part }}%"></i></span>
+      <dl class="kv pl-kv"><dt>RDV ou devis</dt><dd>{{ t.reconquete.rdv }}</dd><dt>Signés</dt><dd>{{ t.reconquete.signes }}</dd><dt>Prioritaires à relancer</dt><dd>{{ t.reconquete.nb_prio }}</dd></dl>
+    {% else %}<p class="muted small">Importez le fichier des anciens clients pour suivre leurs relances ici.</p><a class="btn sm sec" href="{% url 'suivi:reconquete' %}">Importer le fichier</a>{% endif %}
+  </section>
+</div>
+
+<h2 class="pl-sec">Trésorerie et encaissements</h2>
+<div class="grid g2">
+  <section class="card" id="treso" aria-labelledby="t-treso"><h2 id="t-treso">Trésorerie, 8 semaines</h2>
+    {% if t.treso %}
+    <p class="small muted pl-intro">Point bas : <b class="{% if t.treso.plus_bas.negatif %}dn{% endif %}">{{ t.treso.plus_bas.solde|keur }}</b>, semaine du {{ t.treso.plus_bas.debut|date:"d/m" }}.</p>
+    <div class="treso" role="img" aria-label="Solde estimé en fin de semaine, sur 8 semaines">{% for s in t.treso.lignes %}
+      <div class="sem{% if s.negatif %} neg{% endif %}" title="Semaine du {{ s.debut|date:'d/m' }} : +{{ s.entrees|euros:0 }}, −{{ s.sorties|euros:0 }}, solde {{ s.solde|euros:0 }}">
+        <span class="v">{{ s.solde|keur }}</span><i style="height:{{ s.hauteur }}%"></i><span class="d">{{ s.debut|date:"d/m" }}</span></div>{% endfor %}</div>
+    <p class="small muted" style="margin:8px 0 0">Solde du {{ t.treso.solde.au|date:"d/m" }} ({{ t.treso.solde.montant|euros:0 }}), plus les factures à encaisser à leur échéance, moins les charges fixes.
+      {% if t.treso.en_retard_exclu %}Les {{ t.treso.en_retard_exclu|euros:0 }} en retard ne sont pas comptés.{% endif %} Une estimation, pas un rapprochement bancaire.</p>
+    {% else %}<p class="muted">Pour estimer la trésorerie, il faut le solde du compte et les charges fixes du mois (salaires, loyer, URSSAF…).</p>
+    <a class="btn sm sec" href="{% url 'suivi:reglages' %}#solde">Saisir le solde et les charges</a>{% endif %}
+  </section>
+  <section class="card" aria-labelledby="t-imp"><div class="row between" style="margin-bottom:10px"><h2 id="t-imp">Impayés et relances</h2><a class="small" href="{% url 'suivi:impayes' %}">Tout voir</a></div>
+    {% include "suivi/_impayes_table.html" with lignes=t.impayes maj=t.maj %}
+  </section>
+</div>
+
+{# Action finale : le point du lundi #}
+<section class="card pl-fin" aria-labelledby="t-fin">
+  <div><h2 id="t-fin">Le point du lundi</h2>
+    <p class="muted">Le résumé de cet écran, prêt à coller dans un e-mail ou une réunion d'équipe.</p></div>
+  <div class="row"><button class="btn sec" type="button" data-copier="pl-resume" data-libelle="Copier le résumé">Copier le résumé</button>
+    <a class="btn" href="{% url 'prospection:journee' %}">Ouvrir Ma journée</a></div>
+  <details class="pl-res"><summary class="small">Lire le résumé</summary><pre id="pl-resume">{{ t.resume }}</pre></details>
 </section>
 {% endblock %}

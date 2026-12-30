@@ -7,53 +7,37 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="{% static 'prospection/app.css' %}">
-<script>try{var t=localStorage.getItem('pm-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=localStorage.getItem('pm-theme');if(t)document.documentElement.dataset.theme=t;if(localStorage.getItem('pm-nav')==='etroit')document.documentElement.dataset.nav='etroit'}catch(e){}</script>
 </head>
 <body>
 <div class="app">
-  <nav class="nav" aria-label="Navigation principale">
-    <div class="brand"><span class="marque" aria-hidden="true">F</span><span class="brand-t"><b>Forma Prospect</b><span>FORMA'ST · outil interne</span></span></div>
-    {% with n=request.resolver_match.url_name %}
-    <div class="grp">Au quotidien</div>
-    <a href="{% url 'prospection:journee' %}" class="{% if n == 'journee' %}on{% endif %}"><span class="lbl">{% icone 'journee' %}<span>Ma journée</span></span></a>
-    <a href="{% url 'agenda:agenda' %}" class="{% if n == 'agenda' %}on{% endif %}"><span class="lbl">{% icone 'agenda' %}<span>Agenda</span></span></a>
-    <a href="{% url 'prospection:prospects' %}" class="{% if n == 'prospects' or n == 'compte' or n == 'compte_nouveau' %}on{% endif %}"><span class="lbl">{% icone 'prospects' %}<span>Prospects</span></span></a>
-    <a href="{% url 'prospection:taches' %}" class="{% if n == 'taches' %}on{% endif %}"><span class="lbl">{% icone 'taches' %}<span>Tâches</span></span>{% if nb_taches %}<span class="badge">{{ nb_taches }}</span>{% endif %}</a>
-    <a href="{% url 'prospection:reponses' %}" class="{% if n == 'reponses' %}on{% endif %}"><span class="lbl">{% icone 'reponses' %}<span>Réponses</span></span>{% if nb_reponses %}<span class="badge">{{ nb_reponses }}</span>{% endif %}</a>
-    <a href="{% url 'prospection:statistiques' %}" class="{% if n == 'statistiques' %}on{% endif %}"><span class="lbl">{% icone 'stats' %}<span>Statistiques</span></span></a>
-    <div class="grp">Suivi commercial</div>
-    <a href="{% url 'suivi:reconquete' %}" class="{% if n == 'reconquete' %}on{% endif %}"><span class="lbl">{% icone 'spark' %}<span>Reconquête</span></span></a>
-    <a href="{% url 'suivi:pilotage' %}" class="{% if n == 'pilotage' %}on{% endif %}"><span class="lbl">{% icone 'pilotage' %}<span>Pilotage</span></span></a>
-    <a href="{% url 'suivi:pipeline' %}" class="{% if n == 'pipeline' or n == 'affaire' or n == 'nouvelle' %}on{% endif %}"><span class="lbl">{% icone 'affaires' %}<span>Affaires</span></span></a>
-    <a href="{% url 'suivi:equipe' %}" class="{% if n == 'equipe' %}on{% endif %}"><span class="lbl">{% icone 'equipe' %}<span>Équipe</span></span></a>
-    <a href="{% url 'suivi:chiffres' %}" class="{% if n == 'chiffres' %}on{% endif %}"><span class="lbl">{% icone 'chiffres' %}<span>Chiffres</span></span></a>
-    <a href="{% url 'suivi:impayes' %}" class="{% if n == 'impayes' or n == 'facture' %}on{% endif %}"><span class="lbl">{% icone 'impayes' %}<span>Impayés</span></span></a>
-    <a href="{% url 'suivi:guide' %}" class="{% if n == 'guide' %}on{% endif %}"><span class="lbl">{% icone 'guide' %}<span>Guide de vente</span></span></a>
-    <a href="{% url 'suivi:signaler' %}" class="{% if n == 'signaler' %}on{% endif %}"><span class="lbl">{% icone 'spark' %}<span>Noter une demande</span></span></a>
-    <a href="{% url 'suivi:demandes' %}" class="{% if n == 'demandes' %}on{% endif %}"><span class="lbl">{% icone 'clock' %}<span>Demandes entrantes</span></span></a>
-    <div class="grp">Alimenter</div>
-    <a href="{% url 'prospection:campagnes' %}" class="{% if n == 'campagnes' or n == 'campagne' %}on{% endif %}"><span class="lbl">{% icone 'spark' %}<span>Campagnes</span></span></a>
-    <a href="{% url 'prospection:recherches' %}" class="{% if n == 'recherches' %}on{% endif %}"><span class="lbl">{% icone 'recherche' %}<span>Recherche automatique</span></span></a>
-    <a href="{% url 'prospection:import' %}" class="{% if n == 'import' or n == 'import_detail' %}on{% endif %}"><span class="lbl">{% icone 'import' %}<span>Import de fichiers</span></span></a>
-    <a href="{% url 'suivi:importer' %}" class="{% if n == 'importer' or n == 'import_apercu' %}on{% endif %}"><span class="lbl">{% icone 'import' %}<span>Import des factures</span></span></a>
-    <a href="{% url 'prospection:historique' %}" class="{% if n == 'historique' %}on{% endif %}"><span class="lbl">{% icone 'historique' %}<span>Historique des formations</span></span>{% if nb_relances %}<span class="badge">{{ nb_relances }}</span>{% endif %}</a>
-    <div class="grp">Contacter</div>
-    <a href="{% url 'prospection:sequences' %}" class="{% if n == 'sequences' or n == 'sequence' %}on{% endif %}"><span class="lbl">{% icone 'sequences' %}<span>Séquences</span></span></a>
-    <a href="{% url 'prospection:messagerie' %}" class="{% if n == 'messagerie' %}on{% endif %}"><span class="lbl">{% icone 'messagerie' %}<span>Messagerie</span></span>{% if nb_a_valider %}<span class="badge">{{ nb_a_valider }}</span>{% endif %}</a>
-    {% if linkedin_actif %}<a href="{% url 'prospection:linkedin' %}" class="{% if n == 'linkedin' %}on{% endif %}"><span class="lbl">{% icone 'linkedin' %}<span>LinkedIn</span></span></a>{% endif %}
-    <div class="grp">Réglages</div>
-    <a href="{% url 'prospection:oppositions' %}" class="{% if n == 'oppositions' %}on{% endif %}"><span class="lbl">{% icone 'opposition' %}<span>Opposition (RGPD)</span></span></a>
-    <a href="{% url 'suivi:reglages' %}" class="{% if n == 'reglages' %}on{% endif %}"><span class="lbl">{% icone 'couts' %}<span>Budget et trésorerie</span></span></a>
-    <a href="{% url 'prospection:couts_ia' %}" class="{% if n == 'couts_ia' %}on{% endif %}"><span class="lbl">{% icone 'couts' %}<span>Coûts IA</span></span></a>
-    {% if user.is_staff %}<a href="{% url 'admin:prospection_parametres_change' 1 %}"><span class="lbl">{% icone 'parametres' %}<span>Paramètres</span></span></a>
-    <a href="{% url 'admin:prospection_prestation_changelist' %}"><span class="lbl">{% icone 'catalogue' %}<span>Catalogue et profil</span></span></a>
-    <a href="{% url 'admin:auth_user_changelist' %}"><span class="lbl">{% icone 'utilisateurs' %}<span>Utilisateurs</span></span></a>{% endif %}
-    {% if formao_url %}<a href="{{ formao_url }}/" target="_blank" rel="noopener"><span class="lbl">{% icone 'lien' %}<span>Ouvrir FORM'AO ↗</span></span></a>{% endif %}
-    {% endwith %}
+  <nav class="nav" id="nav" aria-label="Navigation principale">
+    <div class="nav-tete">
+      <a class="brand" href="{% url 'prospection:journee' %}" title="Ma journée"><span class="marque" aria-hidden="true">F</span><span class="brand-t"><b>Forma Prospect</b><span>FORMA'ST · outil interne</span></span></a>
+      <button class="iconbtn nav-replier" type="button" id="nav-replier" aria-controls="nav" aria-pressed="false" aria-label="Réduire le menu" title="Réduire le menu">{% icone 'replier' %}</button>
+      <button class="iconbtn nav-fermer" type="button" id="nav-fermer" aria-label="Fermer le menu">{% icone 'fermer' %}</button>
+    </div>
+    <div class="nav-corps">
+    {% menu_lateral as groupes %}{% for g in groupes %}
+      <section class="ng{% if g.actif %} actif{% endif %}" data-g="{{ g.cle }}">
+        <button class="ng-t" type="button" aria-expanded="{{ g.ouvert|yesno:'true,false' }}" aria-controls="ng-{{ g.cle }}" data-defaut="{{ g.ouvert|yesno:'1,0' }}">
+          <span class="ng-ic" title="{{ g.titre }}">{% icone g.icone %}</span><span class="ng-lib">{{ g.titre }}</span>
+          {% if g.badge %}<span class="badge ng-badge" aria-label="{{ g.badge }} à traiter">{{ g.badge }}</span>{% endif %}
+          <span class="ng-chev">{% icone 'chevron' %}</span>
+        </button>
+        <div class="ng-l" id="ng-{{ g.cle }}" role="list">
+          {% for l in g.liens %}<a role="listitem" href="{{ l.url }}"{% if l.on %} class="on" aria-current="page"{% endif %}{% if l.externe %} target="_blank" rel="noopener"{% endif %} title="{{ l.libelle }}">
+            <span class="lbl">{% icone l.icone %}<span class="nl">{{ l.libelle }}{% if l.externe %} <span aria-hidden="true">↗</span><span class="sr-only">(nouvel onglet)</span>{% endif %}</span></span>{% if l.badge %}<span class="badge">{{ l.badge }}</span>{% endif %}</a>{% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+    </div>
     <div class="foot"><kbd>Ctrl</kbd> <kbd>K</kbd> ou <kbd>/</kbd> rechercher · <kbd>J</kbd> <kbd>K</kbd> fiche suivante / précédente</div>
   </nav>
+  <div class="nav-voile" id="nav-voile" hidden></div>
   <main class="main"><div class="wrap">
     <div class="topbar">
+      <button class="iconbtn nav-ouvrir" type="button" id="nav-ouvrir" aria-controls="nav" aria-expanded="false" aria-label="Ouvrir le menu">{% icone 'menu' %}</button>
       <form class="search" action="{% url 'prospection:prospects' %}" method="get" role="search">
         <span class="muted">{% icone 'recherche' %}</span><input type="search" name="q" id="recherche" placeholder="Rechercher un prospect, une ville, un SIREN…" value="{{ g.q|default:'' }}"><kbd>Ctrl K</kbd>
       </form>
@@ -74,6 +58,22 @@ document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key
  var n=document.querySelector('[data-nav="'+e.key+'"]');if(n&&(e.key==='j'||e.key==='k'))location.href=n.href;});
 document.querySelectorAll('tr[data-href]').forEach(function(tr){tr.addEventListener('click',function(e){if(e.target.closest('a,button,input,form'))return;location.href=tr.dataset.href;});});
 document.querySelectorAll('[data-copier]').forEach(function(b){b.addEventListener('click',function(){var el=document.getElementById(b.dataset.copier);var v=el.value!==undefined?el.value:el.textContent;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(function(){b.textContent='Copié';setTimeout(function(){b.textContent=b.dataset.libelle||'Copier'},1500)}).catch(function(){if(el.select)el.select();});});});
+</script>
+<script>
+(function(){
+  var r=document.documentElement,nav=document.getElementById('nav'),voile=document.getElementById('nav-voile'),ouvrir=document.getElementById('nav-ouvrir'),rep=document.getElementById('nav-replier');
+  var etats={};try{etats=JSON.parse(localStorage.getItem('pm-nav-groupes')||'{}')}catch(e){}
+  nav.querySelectorAll('.ng').forEach(function(g){var b=g.querySelector('.ng-t'),k=g.dataset.g;
+    if(!g.classList.contains('actif')&&etats[k]!==undefined)b.setAttribute('aria-expanded',etats[k]?'true':'false');
+    b.addEventListener('click',function(){
+      if(r.dataset.nav==='etroit'&&matchMedia('(min-width:761px)').matches){r.dataset.nav='';rep.setAttribute('aria-pressed','false');rep.setAttribute('aria-label','Réduire le menu');try{localStorage.setItem('pm-nav','')}catch(e){}b.setAttribute('aria-expanded','true');return;}
+      var o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o?'true':'false');etats[k]=o;try{localStorage.setItem('pm-nav-groupes',JSON.stringify(etats))}catch(e){}});});
+  function maj(){var e=r.dataset.nav==='etroit';rep.setAttribute('aria-pressed',e?'true':'false');rep.setAttribute('aria-label',e?'Agrandir le menu':'Réduire le menu');rep.title=rep.getAttribute('aria-label');}
+  maj();rep.addEventListener('click',function(){r.dataset.nav=r.dataset.nav==='etroit'?'':'etroit';try{localStorage.setItem('pm-nav',r.dataset.nav)}catch(e){}maj();});
+  function tiroir(o){nav.classList.toggle('ouvert',o);voile.hidden=!o;ouvrir.setAttribute('aria-expanded',o?'true':'false');document.body.classList.toggle('nav-ouverte',o);if(o){var a=nav.querySelector('a.on')||nav.querySelector('a');if(a)a.focus();}else ouvrir.focus();}
+  ouvrir.addEventListener('click',function(){tiroir(true)});document.getElementById('nav-fermer').addEventListener('click',function(){tiroir(false)});voile.addEventListener('click',function(){tiroir(false)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&nav.classList.contains('ouvert'))tiroir(false);});
+})();
 </script>
 {% block scripts %}{% endblock %}
 </body>

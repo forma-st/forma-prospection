@@ -184,7 +184,7 @@ def _entier(v, defaut, mini, maxi):
 
 @login_required
 def pilotage(request):
-    return render(request, "suivi/pilotage.html", _ctx(request, t=pilotage_service.tableau(), aujourd_hui=timezone.localdate()))
+    return render(request, "suivi/pilotage.html", _ctx(request, t=pilotage_service.tableau_complet(), aujourd_hui=timezone.localdate()))
 
 
 @login_required
