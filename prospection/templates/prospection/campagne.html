@@ -6,14 +6,9 @@
   {% if c.objectif %}<p class="resume">{{ c.objectif }}</p>{% endif %}</div>
   <form method="post" class="row">{% csrf_token %}<button class="btn sec" name="action" value="lancer">Relancer la recherche</button><button class="btn ghost" name="action" value="basculer">{% if c.actif %}Mettre en pause{% else %}Reprendre{% endif %}</button></form></div>
 
-<div class="kpis entonnoir">
-  <div class="kpi"><span class="v">{{ b.total }}</span><span class="l">établissements</span></div>
-  <div class="kpi"><span class="v">{{ b.avec_tel }}</span><span class="l">avec un téléphone</span></div>
-  <div class="kpi"><span class="v">{{ b.avec_email }}</span><span class="l">avec un e-mail</span></div>
-  <div class="kpi"><span class="v">{{ b.appels }}</span><span class="l">appels prévus</span></div>
-  <div class="kpi"><span class="v">{{ b.en_sequence }}</span><span class="l">en séquence</span></div>
-  <div class="kpi"><span class="v">{{ b.contact }}</span><span class="l">en contact</span></div>
-  <div class="kpi"><span class="v">{{ b.rdv }}</span><span class="l">rendez-vous</span></div>
+<section class="card viz-carte" aria-labelledby="t-cent"><div class="viz-titre"><h2 id="t-cent">De l'établissement trouvé au rendez-vous</h2>
+  <span class="small muted">{{ b.avec_tel }} avec un téléphone, {{ b.avec_email }} avec un e-mail</span></div>
+  {% if b.total %}{% include "prospection/viz/_barlist.html" with g=viz.entonnoir %}{% else %}<p class="small muted" style="margin:0">Aucun établissement pour l'instant : la recherche tourne en arrière-plan.</p>{% endif %}</section>
 </div>
 
 <div class="card"><h2>Prochaines actions</h2>

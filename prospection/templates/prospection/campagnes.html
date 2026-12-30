@@ -1,14 +1,16 @@
-{% extends "prospection/base.html" %}{% load prospection_tags %}
+{% extends "prospection/base.html" %}{% load prospection_tags suivi_tags %}
 {% block titre %}Campagnes{% endblock %}
 {% block contenu %}
 <div class="top"><div class="t"><h1>Campagnes de prospection</h1>
   <div class="sub">Choisissez une cible en clair. L'outil cherche les établissements, leurs coordonnées, puis vous aide à les qualifier et à les contacter.</div></div></div>
 
 {% if liste %}<div class="card"><h2>Vos campagnes</h2><div class="list">
-{% for c, b in liste %}<a class="li campagne-li" href="{% url 'prospection:campagne' c.pk %}"><span class="dot {% if c.actif %}ok{% endif %}"></span>
+{% for c, b, av in liste %}<a class="li campagne-li" href="{% url 'prospection:campagne' c.pk %}"><span class="dot {% if c.actif %}ok{% endif %}"></span>
   <div class="grow"><b>{{ c.nom }}</b>{% if not c.actif %} <span class="chip">en pause</span>{% endif %}<div class="small muted">{{ c.cree_le|date:"d/m/Y" }}{% if c.departements %} · dép. {{ c.departements }}{% endif %}</div></div>
-  <span class="small nowrap"><b>{{ b.total }}</b> fiche{{ b.total|pluralize }} · {{ b.en_sequence }} en séquence · <b>{{ b.rdv }}</b> RDV</span></a>{% endfor %}
-</div></div>{% endif %}
+  <span class="cp-av">{% if not av.vide %}<span class="seg" role="img" aria-label="{% for p in av.parts %}{{ p.txt }} {{ p.v }}{% if not forloop.last %}, {% endif %}{% endfor %}">{% for p in av.parts %}{% if p.pct %}<i class="t-{{ p.teinte }}" style="flex-basis:{{ p.pct|pc }}%"></i>{% endif %}{% endfor %}</span>{% endif %}
+    <span class="small nowrap"><b>{{ b.total }}</b> fiche{{ b.total|pluralize }} · {{ b.en_sequence }} en séquence · <b>{{ b.rdv }}</b> RDV</span></span></a>{% endfor %}
+</div>
+<p class="seg-leg" style="margin-top:10px"><span><i class="t-gris"></i>À contacter</span><span><i class="t-s2"></i>En contact</span><span><i class="t-s3"></i>RDV</span><span><i class="t-ok"></i>Clients</span></p></div>{% endif %}
 
 <div class="card" id="nouvelle"><h2>Nouvelle campagne</h2>
 {% if not modele and not sur_mesure %}

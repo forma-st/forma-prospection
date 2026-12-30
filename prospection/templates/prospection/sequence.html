@@ -10,6 +10,8 @@
     <label class="row small"><input type="checkbox" name="actif" {% if s.actif %}checked{% endif %}> Séquence active</label>
     <p class="small muted" style="margin:0">Un e-mail dont le contrôle qualité est inférieur à 60 / 100 attend toujours votre validation.</p>
     <button class="btn sm sec" style="justify-self:start">Enregistrer</button></form>{% endif %}
+  {% if not viz.etats.vide %}<section class="card" aria-labelledby="t-sqi"><h2 id="t-sqi" class="viz-h2">Où en sont les inscrits</h2>{% include "prospection/viz/_segments.html" with g=viz.etats %}
+    {% if not viz.etapes.vide %}<h3 class="viz-h3" style="margin-top:14px">E-mails envoyés par étape</h3>{% include "prospection/viz/_barlist.html" with g=viz.etapes %}{% endif %}</section>{% endif %}
   <div class="card"><h2>Inscrits</h2><div class="list">{% for i in inscriptions %}<div class="li"><div class="grow small"><a href="{% url 'prospection:compte' i.contact.compte_id %}"><b>{{ i.contact.compte.nom }}</b></a> · {{ i.contact }}<br>
     <span class="muted">{{ i.get_statut_display }}{% if i.statut == 'active' or i.statut == 'pause' %} · étape {{ i.etape_suivante }} le {{ i.prochaine_le|date:"d/m H:i" }}{% endif %}{% if i.motif_arret %} · {{ i.motif_arret }}{% endif %}</span></div>
     {% if i.statut == 'active' or i.statut == 'pause' %}<form method="post" action="{% url 'prospection:desinscrire' i.pk %}">{% csrf_token %}<button class="btn sm ghost">Arrêter</button></form>{% endif %}</div>

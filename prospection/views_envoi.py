@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 
 from . import regles
 from .models import (Activite, BoiteEnvoi, Compte, Contact, EtapeSequence, Inscription, Message, Parametres, Sequence, Tache)
-from .services import messagerie, modeles_sequences as modeles, qualite, sequences as svc_seq
+from .services import messagerie, modeles_sequences as modeles, qualite, sequences as svc_seq, visuels
 from .services.reponses import appliquer as appliquer_reponse
 from .views import _ctx, _retour_sur
 
@@ -73,7 +73,8 @@ def sequences(request):
     existants = set(Sequence.objects.values_list("nom", flat=True))
     bibliotheque = [{"cle": cle, "nom": nom, "description": desc, "etapes": [EtapeSequence(type=t) for t, *_ in etapes],
                      "deja": nom in existants} for cle, nom, desc, _, etapes in modeles.MODELES]
-    return render(request, "prospection/sequences.html", _ctx(request, liste=liste, stats=stats, bibliotheque=bibliotheque, ia=ia_disponible()))
+    return render(request, "prospection/sequences.html", _ctx(request, liste=liste, stats=stats, bibliotheque=bibliotheque, ia=ia_disponible(),
+                                                              viz=visuels.sequences(liste, stats)))
 
 
 @login_required
@@ -141,7 +142,7 @@ def sequence(request, pk):
             rendus = modeles.apercu(s, compte_apercu, request.user)
     return render(request, "prospection/sequence.html", _ctx(
         request, s=s, etapes=etapes, inscriptions=inscriptions, types=EtapeSequence.TYPES, modes=Sequence.MODES,
-        variables=modeles.VARIABLES, choix_apercu=choix, compte_apercu=compte_apercu, rendus=rendus))
+        variables=modeles.VARIABLES, choix_apercu=choix, compte_apercu=compte_apercu, rendus=rendus, viz=visuels.sequence(s)))
 
 
 @login_required
@@ -407,7 +408,7 @@ def reponses_page(request):
 
 @login_required
 def statistiques(request):
-    from .services import statistiques as stats, visuels
+    from .services import statistiques as stats
     periode = request.GET.get("periode") if request.GET.get("periode") in stats.PERIODES else "mois"
     t = stats.tableau(periode)
     actifs = Compte.objects.exclude(statut__in=regles.STATUTS_INACTIFS)

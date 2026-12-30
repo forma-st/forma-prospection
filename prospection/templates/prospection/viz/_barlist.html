@@ -1,3 +1,3 @@
 {% load prospection_tags suivi_tags %}{# Liste à barres : g = graphiques.barlist(...) ; unite="eur" pour des montants #}<ol class="blist">{% for l in g.lignes %}
   <li><span class="blist-b"><i class="t-{{ l.teinte|default:'s1' }}" style="width:{{ l.pct|pc }}%"></i><span class="blist-t">{% if l.url %}<a href="{{ l.url }}">{{ l.txt }}</a>{% else %}{{ l.txt }}{% endif %}{% if l.note %} <span class="muted small">{{ l.note }}</span>{% endif %}</span></span>
-    <b>{% if unite == 'eur' %}{{ l.v|keur }}{% else %}{{ l.v }}{% endif %}</b></li>{% endfor %}</ol>
+    <b>{% if unite == 'eur' %}{{ l.v|keur }}{% elif unite == 'pct' %}{{ l.v }} %{% else %}{{ l.v }}{% endif %}</b></li>{% endfor %}</ol>

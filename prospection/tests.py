@@ -2475,3 +2475,32 @@ class VisuelsDesEcrans(TestCase):
         self.assertNotContains(self.client.get(reverse("prospection:prospects")), "Où en sont ces")
         self.assertNotContains(self.client.get(reverse("prospection:taches")), "à faire</h2>")
         self.assertContains(self.client.get(reverse("prospection:statistiques")), "Aucun e-mail envoyé ni reçu sur 12 semaines")
+
+
+class VisuelsSequencesCampagnes(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user("steeven", password="x", first_name="Steeven", is_staff=True)
+        self.client.force_login(self.u)
+
+    def test_sequences(self):
+        s = Sequence.objects.create(nom="Crèches", mode_validation="premier")
+        e = EtapeSequence.objects.create(sequence=s, ordre=1, type="email", objet="Évacuation")
+        c = Compte.objects.create(nom="Crèche Les Lutins")
+        ct = Contact.objects.create(compte=c, email="contact@creche-lutins.example")
+        i = Inscription.objects.create(sequence=s, contact=ct)
+        Message.objects.create(compte=c, contact=ct, inscription=i, etape=e, sens="sortant", objet="Évacuation", statut="envoye", envoye_le=timezone.now())
+        rep = self.client.get(reverse("prospection:sequences"))
+        self.assertContains(rep, "Contacts en cours par séquence")
+        self.assertEqual(rep.context["viz"]["en_cours"]["lignes"][0]["v"], 1)
+        rep = self.client.get(reverse("prospection:sequence", args=[s.pk]))
+        self.assertContains(rep, "Où en sont les inscrits")
+        self.assertEqual(rep.context["viz"]["etapes"]["lignes"][0]["v"], 1)
+
+    def test_sequences_vides(self):
+        self.assertNotContains(self.client.get(reverse("prospection:sequences")), "Contacts en cours par séquence")
+
+    def test_campagne(self):
+        b = {"total": 10, "sans_coordonnees": [1, 2], "appels": 3, "en_sequence": 2, "contact": 2, "rdv": 1, "clients": 0}
+        v = visuels.campagne(b)
+        self.assertEqual([l["v"] for l in v["entonnoir"]["lignes"]], [10, 8, 5, 2, 1, 0])
+        self.assertEqual(self.client.get(reverse("prospection:campagnes")).status_code, 200)

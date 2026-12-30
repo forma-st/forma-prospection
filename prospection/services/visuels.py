@@ -115,3 +115,47 @@ def classes_reponses(classes: list[tuple[str, int]]) -> dict:
     """Réponses par type, en liste à barres (les libellés viennent de Message.CLASSES)."""
     return graphiques.barlist([{"txt": lib, "v": n} for lib, n in classes])
 
+
+
+def sequences(liste, stats: dict) -> dict:
+    """Liste des séquences : contacts en cours par séquence, et taux de réponse des séquences qui ont envoyé."""
+    en_cours = graphiques.barlist(sorted(({"txt": s.nom, "v": s.nb_actives, "note": f"{s.nb_total} inscrits"} for s in liste if s.nb_total),
+                                         key=lambda x: -x["v"]))
+    avec = [s for s in liste if stats[s.pk]["envoyes"]]
+    taux = graphiques.barlist(sorted(({"txt": s.nom, "v": stats[s.pk]["taux"], "teinte": "s3", "note": f"{stats[s.pk]['reponses']} réponse"
+                                       + ("s" if stats[s.pk]["reponses"] > 1 else "")} for s in avec), key=lambda x: -x["v"]))
+    return {"en_cours": en_cours, "taux": taux, "vide": not any(s.nb_total for s in liste)}
+
+
+def sequence(s) -> dict:
+    """Une séquence : état des inscriptions, et e-mails envoyés et réponses par étape."""
+    from ..models import Inscription
+    par = Counter(Inscription.objects.filter(sequence=s).values_list("statut", flat=True))
+    etats = graphiques.segments([{"txt": "En cours", "v": par["active"], "teinte": "s1"}, {"txt": "En pause", "v": par["pause"], "teinte": "s4"},
+                                 {"txt": "Terminées", "v": par["terminee"], "teinte": "ok"}, {"txt": "Arrêtées", "v": par["arretee"], "teinte": "gris"}])
+    lignes = []
+    for e in s.etapes.all().order_by("ordre"):
+        if e.type != "email":
+            continue
+        n = Message.objects.filter(etape=e, sens="sortant", statut="envoye").count()
+        lignes.append({"txt": f"Étape {e.ordre}", "v": n, "note": (e.objet or "")[:50]})
+    return {"etats": etats, "etapes": graphiques.barlist(lignes)}
+
+
+def campagne(b: dict) -> dict:
+    """Une campagne : entonnoir des fiches (de l'établissement trouvé au RDV), et coordonnées disponibles."""
+    etapes = [("Établissements trouvés", b["total"], "gris"), ("Avec un téléphone ou un e-mail", b["total"] - len(b["sans_coordonnees"]), "s1"),
+              ("Appels prévus ou en séquence", b["appels"] + b["en_sequence"], "s1"), ("En contact", b["contact"], "s2"),
+              ("Rendez-vous", b["rdv"], "s3"), ("Clients", b["clients"], "ok")]
+    entonnoir = graphiques.barlist([{"txt": t, "v": v, "teinte": te} for t, v, te in etapes])
+    return {"entonnoir": entonnoir}
+
+
+def campagnes(liste) -> list:
+    """Pour chaque campagne de la liste : barre segmentée de l'avancement des fiches."""
+    res = []
+    for c, b in liste:
+        reste = max(b["total"] - b["contact"] - b["rdv"] - b["clients"], 0)
+        res.append((c, b, graphiques.segments([{"txt": "À contacter", "v": reste, "teinte": "gris"}, {"txt": "En contact", "v": b["contact"], "teinte": "s2"},
+                                               {"txt": "RDV", "v": b["rdv"], "teinte": "s3"}, {"txt": "Clients", "v": b["clients"], "teinte": "ok"}])))
+    return res

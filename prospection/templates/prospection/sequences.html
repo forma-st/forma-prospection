@@ -3,6 +3,10 @@
 {% block contenu %}
 <div class="top"><div class="t"><h1>Séquences</h1><div class="sub">Enchaînements d'e-mails, d'appels et de tâches LinkedIn. Arrêt automatique sur réponse, opposition, rebond ou RDV ; pause en cas d'absence.</div></div>
 {% if user.is_staff %}<form method="post" class="row">{% csrf_token %}<input type="text" name="nom" placeholder="Nom de la nouvelle séquence" required><button class="btn">Créer</button></form>{% endif %}</div>
+{% if not viz.vide %}<div class="viz-bandeau viz-egal">
+  <section class="card" aria-labelledby="t-sqc"><h2 id="t-sqc" class="viz-h2">Contacts en cours par séquence</h2>{% include "prospection/viz/_barlist.html" with g=viz.en_cours %}</section>
+  <section class="card" aria-labelledby="t-sqt"><h2 id="t-sqt" class="viz-h2">Taux de réponse</h2>{% if viz.taux.lignes %}{% include "prospection/viz/_barlist.html" with g=viz.taux unite="pct" %}
+    <p class="w-note">Contacts qui ont répondu, sur les inscrits. Absences et rebonds exclus.</p>{% else %}<p class="small muted" style="margin:0">Aucun e-mail envoyé pour l'instant.</p>{% endif %}</section></div>{% endif %}
 <div class="tw"><table><thead><tr><th>Séquence</th><th>Étapes</th><th>Validation</th><th>En cours</th><th>Inscrits</th><th>E-mails envoyés</th><th>Taux de réponse</th></tr></thead><tbody>
 {% for s in liste %}{% with st=stats|get_item:s.pk %}<tr class="click" data-href="{% url 'prospection:sequence' s.pk %}">
 <td><a href="{% url 'prospection:sequence' s.pk %}"><b>{{ s.nom }}</b></a>{% if not s.actif %} <span class="chip">inactive</span>{% endif %}<div class="small muted">{{ s.description }}</div></td>

@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from .models import Campagne, Parametres, Sequence
-from .services import activites, campagnes as svc, enrichissement
+from .services import activites, campagnes as svc, enrichissement, visuels
 from .services.francetravail import configure as ft_configure
 from .views import _ctx
 
@@ -57,7 +57,7 @@ def campagnes(request):
                                       "les premières fiches arrivent d'ici quelques minutes.")
             return redirect("prospection:campagne", pk=c.pk)
     m = svc.PAR_CLE.get(request.GET.get("modele", ""))
-    liste = [(c, svc.bilan(c)) for c in Campagne.objects.prefetch_related("recherches")]
+    liste = visuels.campagnes([(c, svc.bilan(c)) for c in Campagne.objects.prefetch_related("recherches")])
     return render(request, "prospection/campagnes.html", _ctx(
         request, liste=liste, modeles=svc.MODELES, modele=m, sur_mesure=request.GET.get("modele") == "sur_mesure",
         familles=activites.familles_cochees(m["activites"] if m else []),
@@ -89,4 +89,5 @@ def campagne(request, pk):
     return render(request, "prospection/campagne.html", _ctx(
         request, c=c, b=b, fiches=fiches, cible=activites.decrire(c.liste_naf()), a_jour=svc.a_jour(c),
         sequences=Sequence.objects.filter(actif=True).order_by("nom"), retour=request.path, etat_coord=enrichissement.etat(),
+        viz=visuels.campagne(b),
     ))
