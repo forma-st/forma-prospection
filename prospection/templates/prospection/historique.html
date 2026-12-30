@@ -9,6 +9,9 @@
   <div class="kpi"><span class="l">À relancer maintenant</span><span class="v" style="color:var(--warn)">{{ nb_relancer }}</span></div>
   <div class="kpi"><span class="l">Stagiaires SST à recycler (12 mois)</span><span class="v">{{ stagiaires_12 }}</span></div>
 </div>
+{% if not viz.mois.vide %}<section class="card" aria-labelledby="t-hm"><div class="viz-titre"><h2 id="t-hm">Stagiaires à recycler, 12 prochains mois</h2><span class="v">{{ viz.stagiaires }}</span></div>
+  <div class="viz-mini">{% include "suivi/_graphe.html" with g=viz.mois %}</div>
+  <p class="w-note">{{ viz.sessions }} session{{ viz.sessions|pluralize }} arrivent à échéance{% if viz.retard %}, plus {{ viz.retard }} déjà dépassée{{ viz.retard|pluralize }}{% endif %}. Relancez deux à trois mois avant l'échéance.</p></section>{% endif %}
 <div class="card"><div class="row between"><h2>Échéances</h2>
   <form method="post" action="{% url 'prospection:historique_relancer' %}">{% csrf_token %}<button class="btn sm" {% if not nb_retard and not nb_relancer %}disabled{% endif %}>Créer toutes les relances dues</button></form></div>
   <div class="tw"><table><thead><tr><th>Client</th><th>Prestation</th><th>Session</th><th>Stagiaires</th><th>Échéance</th><th>État</th><th></th></tr></thead><tbody>

@@ -9,6 +9,12 @@
   <tbody>{% for x in compteurs %}<tr><td>{% initiales x.utilisateur %} {{ x.utilisateur.get_full_name|default:x.utilisateur.username }}</td><td class="n">{{ x.appels }}</td><td class="n">{{ x.rdv }}</td><td class="n">{{ x.devis }}</td><td class="n">{{ x.apportees }}</td><td class="n">{{ x.signe|euros:0 }}</td></tr>{% endfor %}</tbody>
 </table></div>
 
+{% if not viz.vide %}<div class="grid g3 eq-viz">
+  <section class="card" aria-labelledby="t-eqa"><h2 id="t-eqa" class="viz-h2">Appels notés</h2>{% include "prospection/viz/_barlist.html" with g=viz.appels %}</section>
+  <section class="card" aria-labelledby="t-eqr"><h2 id="t-eqr" class="viz-h2">RDV fixés</h2>{% include "prospection/viz/_barlist.html" with g=viz.rdv %}</section>
+  <section class="card" aria-labelledby="t-eqs"><h2 id="t-eqs" class="viz-h2">Signé</h2>{% include "prospection/viz/_barlist.html" with g=viz.signe unite="eur" %}</section>
+</div>{% endif %}
+
 <div class="grid g2">
   <section class="card" aria-labelledby="t-fil"><h2 id="t-fil">Fil d'activité</h2>
     <ul class="fil equipe">{% for x in fil %}<li><span class="quand">{% if x.cree_le.date == aujourd_hui %}{{ x.cree_le|date:"H:i" }}{% else %}{{ x.cree_le|date:"D d/m" }}{% endif %}</span>{% initiales x.utilisateur %}

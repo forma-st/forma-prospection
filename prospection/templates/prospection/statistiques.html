@@ -12,6 +12,12 @@
   <div class="kpi"><span class="v">{% if s.t.delai_moyen is not None %}{{ s.t.delai_moyen }} j{% else %}—{% endif %}</span><span class="l">délai moyen de réponse · {{ s.t.revenus }} adresse{{ s.t.revenus|pluralize }} invalide{{ s.t.revenus|pluralize }}, {{ s.t.oppositions }} opposition{{ s.t.oppositions|pluralize }}</span></div>
 </div>
 
+<section class="card" aria-labelledby="t-sem"><h2 id="t-sem">E-mails et réponses, 12 semaines</h2>
+  {% if viz.vide %}<p class="w-vide">Aucun e-mail envoyé ni reçu sur 12 semaines.</p>
+  {% else %}<div class="grid g2e viz-mini"><div><h3 class="viz-h3">E-mails envoyés</h3>{% include "suivi/_graphe.html" with g=viz.envoyes %}</div>
+    <div><h3 class="viz-h3">Réponses reçues</h3>{% include "suivi/_graphe.html" with g=viz.reponses %}</div></div>
+  <p class="w-note">Chaque graphique a sa propre échelle. La dernière semaine, hachurée, est en cours. Absences et rebonds exclus.</p>{% endif %}</section>
+
 <section class="card" aria-labelledby="t-seq"><h2 id="t-seq">Par séquence et par étape</h2>
   {% if s.lignes %}<div class="tw"><table class="stats-seq">
     <thead><tr><th>Séquence, étape</th><th class="n">Envoyés</th><th class="n">Arrivés</th><th class="n">Réponses</th><th class="n">Taux</th><th class="n">Intéressés</th><th class="n">RDV</th><th class="n">Oppositions</th><th class="n">Délai moyen</th></tr></thead>
@@ -30,7 +36,7 @@
 
 <div class="grid g2">
   <section class="card"><h2>Entonnoir des prospects</h2><div class="funnel">{% for x, n, w in entonnoir %}<div class="fr"><span>{{ x }}</span><div><div class="fb" style="width:{{ w|default:1 }}%"></div></div><b>{{ n }}</b></div>{% endfor %}</div></section>
-  <section class="card"><h2>Réponses par type</h2><div class="list">{% for l, n in classes %}<div class="li"><div class="grow">{{ l }}</div><b>{{ n }}</b></div>{% empty %}<p class="small muted" style="margin:0">Aucune réponse sur la période.</p>{% endfor %}</div>
+  <section class="card"><h2>Réponses par type</h2>{% if viz_classes.vide %}<p class="small muted" style="margin:0">Aucune réponse sur la période.</p>{% else %}{% include "prospection/viz/_barlist.html" with g=viz_classes %}{% endif %}
     <h3 style="margin-top:12px">{{ nb_actifs }} prospects actifs, par palier</h3><div class="row" style="margin-top:6px">{% for p, n in par_palier %}<span class="tier {{ p }}">{{ p }}</span> <b>{{ n }}</b>&nbsp;&nbsp;{% endfor %}</div></section>
 </div>
 <section class="card"><h2>Rendement des sources</h2><div class="tw"><table><thead><tr><th>Source</th><th class="n">Prospects</th><th class="n">Ont répondu</th><th class="n">RDV et au-delà</th></tr></thead><tbody>

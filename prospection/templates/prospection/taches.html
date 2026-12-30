@@ -3,6 +3,10 @@
 {% block contenu %}
 <div class="top"><div class="t"><h1>Tâches</h1><div class="sub">Créées depuis les fiches, l'historique des formations et après chaque envoi</div></div></div>
 <div class="views"><a href="?" class="{% if not type %}on{% endif %}">Toutes</a>{% for k, l in types %}<a href="?type={{ k }}" class="{% if type == k %}on{% endif %}">{{ l }}</a>{% endfor %}</div>
+{% if viz.nb %}<div class="viz-bandeau">
+  <section class="card" aria-labelledby="t-tq"><div class="viz-titre"><h2 id="t-tq">{{ viz.nb }} tâche{{ viz.nb|pluralize }} à faire</h2>{% if viz.retard %}<span class="small dn">{{ viz.retard }} en retard</span>{% endif %}</div>
+    {% include "prospection/viz/_segments.html" with g=viz.seaux %}</section>
+  <section class="card" aria-labelledby="t-tt"><h2 id="t-tt" class="viz-h2">Par type</h2>{% include "prospection/viz/_barlist.html" with g=viz.types %}</section></div>{% endif %}
 <div class="card"><div class="list">
 {% for t in taches %}<div class="li" style="{% if t.faite_le %}opacity:.55{% endif %}">
   <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ t.pk }}"><button class="btn sm ghost" name="quoi" value="fait" title="{% if t.faite_le %}Rouvrir{% else %}Marquer comme faite{% endif %}">{% if t.faite_le %}↺{% else %}✓{% endif %}</button></form>

@@ -2415,3 +2415,63 @@ class AccueilPilotage(TestCase):
         self.assertEqual(MENU[0][4][0][0], "suivi:pilotage")
         self.client.force_login(u)
         self.assertContains(self.client.get(reverse("suivi:pilotage")), "Pilotage, page d'accueil")
+
+
+from django.urls import reverse  # noqa: E402
+
+from .models import Activite, Tache  # noqa: E402
+from .services import visuels  # noqa: E402
+
+
+class VisuelsDesEcrans(TestCase):
+    """Graphiques des onglets : données justes, états vides sans graphique, pages qui se chargent."""
+
+    def setUp(self):
+        self.u = User.objects.create_user("manon", password="x", first_name="Manon")
+        self.client.force_login(self.u)
+        self.c = Compte.objects.create(nom="Crèche Les Lutins", statut="À contacter")
+        Compte.objects.create(nom="Hôtel du Port", statut="Nouveau", palier="A")
+
+    def test_segments_et_barlist(self):
+        from suivi.services import graphiques
+        g = graphiques.segments([{"txt": "a", "v": 3, "teinte": "s1"}, {"txt": "b", "v": 1, "teinte": "s2"}, {"txt": "c", "v": 0, "teinte": "s3"}])
+        self.assertEqual([round(p["pct"]) for p in g["parts"]], [75, 25, 0])
+        self.assertTrue(graphiques.segments([{"txt": "a", "v": 0, "teinte": "s1"}])["vide"])
+        b = graphiques.barlist([{"txt": "x", "v": 4}, {"txt": "y", "v": 2}])
+        self.assertEqual([l["pct"] for l in b["lignes"]], [100.0, 50.0])
+
+    def test_journee_et_prospects(self):
+        Activite.objects.create(compte=self.c, type="appel", texte="Appel : pas de réponse", utilisateur=self.u)
+        v = visuels.journee(self.u, 3, 8)
+        self.assertEqual(v["appels"]["total"], 1)
+        self.assertEqual((v["reste"], v["centre"], v["atteint"]), (5, "3", False))
+        p = visuels.prospects(list(Compte.objects.all()))
+        self.assertEqual({x["txt"]: x["v"] for x in p["statuts"]["parts"]}, {"Nouveau": 1, "À contacter": 1})
+        rep = self.client.get(reverse("prospection:journee"))
+        self.assertContains(rep, "Vos appels notés, 10 derniers jours ouvrés")
+        self.assertContains(self.client.get(reverse("prospection:prospects")), "Où en sont ces 2 prospects")
+
+    def test_taches_par_echeance(self):
+        j = timezone.localdate()
+        for e in (j - timedelta(days=2), j, j + timedelta(days=3), j + timedelta(days=30)):
+            Tache.objects.create(compte=self.c, titre="Rappeler", echeance=e)
+        v = visuels.taches(Tache.objects.all(), j)
+        self.assertEqual([p["v"] for p in v["seaux"]["parts"]], [1, 1, 1, 1])
+        self.assertContains(self.client.get(reverse("prospection:taches")), "4 tâches à faire")
+
+    def test_historique_et_statistiques(self):
+        j = timezone.localdate()
+        HistoriqueFormation.objects.create(compte=self.c, nom_client="Crèche Les Lutins", prestation="MAC SST", date_session=j - timedelta(days=600), nb_stagiaires=7)
+        v = visuels.historique(list(HistoriqueFormation.objects.all()), j)
+        self.assertEqual(v["stagiaires"], 7)
+        self.assertContains(self.client.get(reverse("prospection:historique")), "Stagiaires à recycler, 12 prochains mois")
+        Message.objects.create(compte=self.c, sens="sortant", objet="SST", statut="envoye", envoye_le=timezone.now())
+        s = visuels.statistiques(j)
+        self.assertEqual(s["envoyes"]["total"], 1)
+        self.assertContains(self.client.get(reverse("prospection:statistiques")), "E-mails et réponses, 12 semaines")
+
+    def test_ecrans_vides(self):
+        Compte.objects.all().delete()
+        self.assertNotContains(self.client.get(reverse("prospection:prospects")), "Où en sont ces")
+        self.assertNotContains(self.client.get(reverse("prospection:taches")), "à faire</h2>")
+        self.assertContains(self.client.get(reverse("prospection:statistiques")), "Aucun e-mail envoyé ni reçu sur 12 semaines")

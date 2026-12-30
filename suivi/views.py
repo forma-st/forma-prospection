@@ -17,7 +17,7 @@ from prospection.views import _ctx, _retour_sur
 
 from . import regles, vente
 from .models import Affaire, Budget, ChargeFixe, Facture, ImportFactures, ReglagesSuivi, Solde
-from .services import activite, affaires, demandes as demandes_service, factures, impayes, objections, tableau_bord
+from .services import activite, affaires, demandes as demandes_service, factures, impayes, objections, tableau_bord, visuels
 from .services import chiffres as chiffres_service
 from .services import pilotage as pilotage_service
 
@@ -35,8 +35,9 @@ def pipeline(request):
     personne = get_user_model().objects.filter(pk=qui).first() if qui.isdigit() else None
     if qui == "moi":
         personne = request.user
+    p = affaires.pipeline(personne, a_attribuer=qui == "aucun")
     return render(request, "suivi/pipeline.html", _ctx(
-        request, p=affaires.pipeline(personne, a_attribuer=qui == "aucun"), qui=qui, personne=personne,
+        request, p=p, viz=visuels.pipeline(p), qui=qui, personne=personne,
         personnes=get_user_model().objects.filter(is_active=True).order_by("first_name", "username"),
     ))
 
@@ -98,7 +99,7 @@ def demandes(request):
     recentes = demandes_service.recentes(30)
     return render(request, "suivi/demandes.html", _ctx(
         request, recentes=recentes, attente=[d for d in recentes if d.etat == "attente"], lignes=demandes_service.par_origine(jours),
-        jours=jours, periodes=[30, 90, 180, 365], objectif=regles.RAPPEL_RAPIDE_HEURES,
+        jours=jours, periodes=[30, 90, 180, 365], objectif=regles.RAPPEL_RAPIDE_HEURES, viz=visuels.demandes(demandes_service.par_origine(jours)),
     ))
 
 
@@ -167,8 +168,9 @@ def affaire_action(request, pk):
 def equipe(request):
     mois = request.GET.get("periode") == "mois"
     debut = timezone.localdate().replace(day=1) if mois else activite.debut_semaine()
+    compteurs = activite.compteurs(debut)
     return render(request, "suivi/equipe.html", _ctx(
-        request, mois=mois, debut=debut, fil=activite.fil_equipe(debut), compteurs=activite.compteurs(debut), aujourd_hui=timezone.localdate(),
+        request, mois=mois, debut=debut, fil=activite.fil_equipe(debut), compteurs=compteurs, viz=visuels.equipe(compteurs), aujourd_hui=timezone.localdate(),
         surveiller=activite.a_surveiller(),
     ))
 
@@ -225,7 +227,7 @@ def impayes_liste(request):
     tout = request.GET.get("vue") == "tout"
     return render(request, "suivi/impayes.html", _ctx(
         request, lignes=impayes.liste(j, seulement_retard=not tout), tout=tout, totaux=impayes.totaux(j),
-        paliers=regles.paliers(impayes.pennylane()), pennylane=impayes.pennylane(), maj=factures.derniere_mise_a_jour(),
+        paliers=regles.paliers(impayes.pennylane()), pennylane=impayes.pennylane(), maj=factures.derniere_mise_a_jour(), viz=visuels.impayes_anciennete(j),
     ))
 
 
@@ -454,5 +456,5 @@ def reconquete(request):
         debut=R.jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], argumentaire=vente.RECONQUETE, tons=R.TONS,
         apercus=[(k, lib, [(ton, e[0][2], e[0][3].split("\n\n", 1)[1].rsplit("\n\n", 1)[0]) for ton, _ in R.TONS
                            for e in [R.etapes_sequence(k, ton)]]) for k, lib in Reconquete.MOTIFS],
-        qs_filtres=request.GET.urlencode(),
+        qs_filtres=request.GET.urlencode(), viz=visuels.reconquete(s["etats"]),
     ))

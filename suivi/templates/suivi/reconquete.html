@@ -46,13 +46,8 @@
   <div class="kpi"><span class="v">{% if s.contactes %}{{ s.taux }} %{% else %}—{% endif %}</span><span class="l">{% if s.contactes %}signés sur contactés · {{ s.ca_signe|keur }} signés{% else %}transformation : pas encore de relance{% endif %}</span></div>
 </div>
 
-<ol class="rq-etapes" aria-label="Avancement">
-  <li><span class="v">{{ s.etats.a_relancer|default:0 }}</span> à relancer</li>
-  <li><span class="v">{{ s.contactes }}</span> contactés</li>
-  <li><span class="v">{{ s.rdv }}</span> RDV ou besoin</li>
-  <li><span class="v">{{ s.devis_envoyes }}</span> devis envoyés</li>
-  <li class="fin"><span class="v">{{ s.signes }}</span> signés</li>
-</ol>
+<section class="card viz-carte" aria-labelledby="t-rqav"><div class="viz-titre"><h2 id="t-rqav">Avancement de la liste</h2><span class="small muted">{{ s.contactes }} contacté{{ s.contactes|pluralize }}, {{ s.signes }} signé{{ s.signes|pluralize }}</span></div>
+  {% include "prospection/viz/_segments.html" with g=viz.etats %}</section>
 
 <section class="card" aria-labelledby="rq-liste">
   <div class="row between"><h2 id="rq-liste">Liste de travail</h2><span class="small muted">{{ nb_vue }} fiche{{ nb_vue|pluralize }}{% if nb_vue > 300 %} · 300 premières affichées{% endif %}</span></div>

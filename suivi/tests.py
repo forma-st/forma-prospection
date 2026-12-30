@@ -914,3 +914,36 @@ class GraphiquesPilotage(TestCase):
         rep = self.client.get(reverse("suivi:pilotage"))
         self.assertContains(rep, "Aucun appel noté sur 12 semaines")
         self.assertContains(rep, "Aucun devis ni signature sur 12 semaines")
+
+
+class VisuelsSuivi(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user("fabrice", password="x", first_name="Fabrice")
+        self.client.force_login(self.u)
+
+    def test_pipeline_equipe_reconquete(self):
+        from collections import Counter
+        from decimal import Decimal
+        from .services import visuels
+        c = Compte.objects.create(nom="Ehpad Les Charmilles")
+        Affaire.objects.create(compte=c, intitule="SST", montant=Decimal(3000), etape="devis", responsable=self.u)
+        Affaire.objects.create(compte=c, intitule="MAC", montant=Decimal(1000), etape="qual", responsable=self.u)
+        rep = self.client.get(reverse("suivi:pipeline"))
+        parts = {p["txt"]: p["v"] for p in rep.context["viz"]["etapes"]["parts"]}
+        self.assertEqual((parts["Devis envoyé"], parts["Qualifiée"]), (3000.0, 1000.0))
+        Activite.objects.create(compte=c, type="appel", texte="Appel : pas de réponse", utilisateur=self.u)
+        rep = self.client.get(reverse("suivi:equipe"))
+        self.assertEqual(rep.context["viz"]["appels"]["lignes"][0]["txt"], "Fabrice")
+        r = visuels.reconquete(Counter({"a_relancer": 3, "signe": 1}))
+        self.assertEqual([p["v"] for p in r["etats"]["parts"]][0], 3)
+        self.assertContains(self.client.get(reverse("suivi:demandes")), "Demandes par semaine, 12 semaines")
+
+    def test_impayes_par_anciennete(self):
+        from decimal import Decimal
+        from .models import Facture
+        j = timezone.localdate()
+        Facture.objects.create(numero="F1", client_nom="Client", date=j - timedelta(days=80), echeance=j - timedelta(days=50),
+                               montant_ht=Decimal(1000), montant_ttc=Decimal(1200), reste_du=Decimal(1200), statut="emise")
+        rep = self.client.get(reverse("suivi:impayes"))
+        self.assertContains(rep, "Retard par ancienneté")
+        self.assertEqual(rep.context["viz"]["table"]["lignes"][2][1][0], 1200.0)

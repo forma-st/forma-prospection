@@ -9,6 +9,10 @@
   <div class="list">{% for d in attente %}<div class="li"><span class="dot {% if d.attente_h > objectif %}bad{% else %}warn{% endif %}"></span><div class="grow"><a href="{% url 'suivi:affaire' d.affaire.pk %}"><b>{{ d.affaire.compte.nom }}</b></a> · {{ d.affaire.get_origine_display }}<div class="small muted">{{ d.affaire.intitule|truncatechars:90 }}</div></div><span class="small nowrap">depuis {{ d.libelle_delai }}</span></div>{% endfor %}</div>
 </div>{% endif %}
 
+{% if not viz.semaines.vide %}<div class="viz-bandeau">
+  <section class="card" aria-labelledby="t-dsem"><h2 id="t-dsem" class="viz-h2">Demandes par semaine, 12 semaines</h2><div class="viz-mini">{% include "suivi/_graphe.html" with g=viz.semaines %}</div>
+    <p class="w-note">La dernière semaine, hachurée, est en cours.</p></section>
+  <section class="card" aria-labelledby="t-dca"><h2 id="t-dca" class="viz-h2">CA signé par origine, {{ jours }} jours</h2>{% if viz.ca.vide %}<p class="small muted">Rien de signé sur la période.</p>{% else %}{% include "prospection/viz/_barlist.html" with g=viz.ca unite="eur" %}{% endif %}</section></div>{% endif %}
 <div class="card"><h2>Les 30 derniers jours</h2>
 {% if recentes %}<div class="tw"><table><thead><tr><th>Reçue</th><th>Établissement</th><th>Origine</th><th>Suivie par</th><th>Premier contact</th></tr></thead><tbody>
 {% for d in recentes %}<tr class="click" data-href="{% url 'suivi:affaire' d.affaire.pk %}">

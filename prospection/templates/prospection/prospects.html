@@ -15,6 +15,9 @@
   <select name="statut"><option value="">Tous statuts actifs</option>{% for s in statuts %}<option {% if g.statut == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
   <button class="btn sec">Filtrer</button>
 </form>
+{% if not viz.statuts.vide %}<section class="card viz-carte" aria-labelledby="t-rep"><div class="viz-duo">
+  <div><h2 id="t-rep" class="viz-h2">Où en sont ces {{ viz.nb }} prospects</h2>{% include "prospection/viz/_segments.html" with g=viz.statuts %}</div>
+  <div><h2 class="viz-h2">Par palier</h2>{% include "prospection/viz/_segments.html" with g=viz.paliers %}</div></div></section>{% endif %}
 {% if affichage == 'colonnes' %}
 <div class="kb">{% for st, cartes in colonnes %}<div class="kcol" data-statut="{{ st }}"><h3><span>{{ st }}</span><span>{{ cartes|length }}</span></h3>
   {% for c in cartes %}<a class="kc" draggable="true" data-id="{{ c.pk }}" href="{% url 'prospection:compte' c.pk %}"><span class="row between" style="flex-wrap:nowrap"><b class="small">{{ c.nom }}</b><span class="tier {{ c.palier }}">{{ c.palier }}</span></span>

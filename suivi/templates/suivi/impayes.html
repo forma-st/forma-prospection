@@ -10,6 +10,10 @@
   <div class="kpi"><span class="v {% if totaux.en_retard %}dn{% endif %}">{{ totaux.en_retard|keur }}</span><span class="l">en retard, sur {{ totaux.nb_retard }} facture{{ totaux.nb_retard|pluralize }}</span></div>
 </div>
 
+{% if not viz.vide %}<section class="card viz-carte" aria-labelledby="t-anc"><div class="viz-titre"><h2 id="t-anc">Retard par ancienneté</h2><span class="small muted">reste dû TTC</span></div>
+  <div class="viz-mini">{% include "suivi/_graphe.html" with g=viz %}</div>
+  <p class="w-note">Au-delà de 60 jours, une facture se recouvre beaucoup plus difficilement : traitez d'abord les colonnes de droite.</p></section>{% endif %}
+
 <ol class="paliers" aria-label="Relances graduées">{% for n, j, lib, canal in paliers %}<li><b>J+{{ j }}</b> {{ lib }}<span class="small muted">{{ canal }}</span></li>{% endfor %}</ol>
 
 {% if pennylane %}<p class="small muted" style="margin:0">Les courriels de relance partent de Pennylane : ici, l'appel à J+15, la mise en demeure et le recouvrement. <a href="{% url 'suivi:reglages' %}#relances">Changer</a></p>{% endif %}

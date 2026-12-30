@@ -407,7 +407,7 @@ def reponses_page(request):
 
 @login_required
 def statistiques(request):
-    from .services import statistiques as stats
+    from .services import statistiques as stats, visuels
     periode = request.GET.get("periode") if request.GET.get("periode") in stats.PERIODES else "mois"
     t = stats.tableau(periode)
     actifs = Compte.objects.exclude(statut__in=regles.STATUTS_INACTIFS)
@@ -421,5 +421,6 @@ def statistiques(request):
         request, s=t, periodes=[(k, v[1]) for k, v in stats.PERIODES.items()], nb_actifs=actifs.count(),
         entonnoir=[(x, n, round(n / maxi * 100)) for x, n in entonnoir], par_source=par_source,
         classes=[(dict(Message.CLASSES).get(x["classe"], x["classe"]), x["n"]) for x in classes],
-        par_palier=[(p, actifs.filter(palier=p).count()) for p in "ABC"],
+        par_palier=[(p, actifs.filter(palier=p).count()) for p in "ABC"], viz=visuels.statistiques(),
+        viz_classes=visuels.classes_reponses([(dict(Message.CLASSES).get(x["classe"], x["classe"]), x["n"]) for x in classes]),
     ))

@@ -10,6 +10,7 @@
 {% if p.nb %}
 <p class="resume-p"><span><b>{{ p.total|euros:0 }}</b> en cours</span><span><b>{{ p.pondere|euros:0 }}</b> pondéré</span>
   {% if p.a_relancer %}<a href="{% url 'suivi:equipe' %}"><b>{{ p.a_relancer }}</b> affaire{{ p.a_relancer|pluralize }} sans action à jour</a>{% else %}<span>Toutes les affaires ont une action à jour.</span>{% endif %}</p>
+{% if not viz.etapes.vide %}<div class="pipe-seg">{% include "prospection/viz/_segments.html" with g=viz.etapes unite="eur" %}</div>{% endif %}
 <div class="kan" id="kan">
   {% for col in p.colonnes %}
   <section class="col" data-etape="{{ col.cle }}" aria-label="{{ col.libelle }}">

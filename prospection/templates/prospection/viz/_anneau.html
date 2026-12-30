@@ -1,0 +1,4 @@
+{% load prospection_tags suivi_tags %}{# Anneau : g = graphiques.anneau(...) ; centre, sous : textes au centre #}<svg viewBox="0 0 42 42" class="anneau" role="img" aria-label="{% for a in g.arcs %}{{ a.txt }} {{ a.v }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+  <circle cx="21" cy="21" r="15.915" class="anneau-fond"/>
+  {% for a in g.arcs %}<circle cx="21" cy="21" r="15.915" class="arc {{ a.slot_classe|default:'' }}{% if a.slot %} s{{ a.slot }}{% endif %}" stroke-dasharray="{{ a.trace|pc }} 100" stroke-dashoffset="-{{ a.debut|pc }}" transform="rotate(-90 21 21)"><title>{{ a.txt }} : {{ a.v }}</title></circle>{% endfor %}
+  <text x="21" y="20.5" class="anneau-v">{{ centre }}</text><text x="21" y="25.5" class="anneau-l">{{ sous }}</text></svg>

@@ -950,3 +950,34 @@ fieldset.activites{min-width:0} .act{white-space:normal}
 .gr-b.c-rdv{background-color:var(--s2)}
 .pl-anneau{grid-template-columns:96px minmax(0,1fr);gap:12px}
 .pl-leg li{grid-template-columns:10px minmax(0,1fr) auto;gap:6px} .pl-leg li .muted{display:none}
+
+/* Visuels partagés : barre segmentée, liste à barres (docs/DESIGN.md) */
+.t-s1{background:var(--s1)} .t-s2{background:var(--s2)} .t-s3{background:var(--s3)} .t-s4{background:var(--s4)} .t-s5{background:var(--s5)}
+.t-ok{background:var(--ok)} .t-warn{background:var(--warn)} .t-bad{background:var(--bad)} .t-gris{background:var(--gris-serie)} .t-accent{background:var(--accent)}
+.seg-fig{margin:0}
+.seg{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;background:color-mix(in srgb,var(--fg) 7%,transparent)}
+.seg i{display:block;height:100%;flex-grow:0;flex-shrink:0;min-width:3px}
+.seg-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12px;color:var(--muted)}
+.seg-leg span,.seg-leg a{display:inline-flex;align-items:center;gap:6px} .seg-leg a{color:inherit;text-decoration:none} .seg-leg a:hover b{text-decoration:underline}
+.seg-leg i{width:10px;height:10px;border-radius:3px;flex:none} .seg-leg b{color:var(--fg);font-variant-numeric:tabular-nums} .seg-leg .nul{opacity:.6}
+.blist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.blist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;font-size:13px}
+.blist-b{position:relative;display:block;min-height:28px;border-radius:6px;overflow:hidden}
+.blist-b>i{position:absolute;inset:0 auto 0 0;border-radius:6px;opacity:.22}
+.blist-t{position:relative;display:block;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blist b{font-variant-numeric:tabular-nums}
+.viz-bandeau{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.viz-bandeau>.card{margin:0}
+.viz-titre{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
+.viz-titre h2{margin:0} .viz-titre .v{font:600 22px/1.1 var(--font-display);font-variant-numeric:tabular-nums}
+.viz-anneau{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:center}
+.viz-mini .gr-zone{height:120px} .viz-mini .gr-table{display:none}
+@media (max-width:980px){.viz-bandeau{grid-template-columns:minmax(0,1fr)}}
+.viz-h2{font-size:14px;margin:0 0 10px} .viz-h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 10px}
+.viz-duo{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px}
+.viz-carte{margin-bottom:16px}
+.arc.vide{stroke:none}
+@media (max-width:760px){.viz-duo{grid-template-columns:minmax(0,1fr)}}
+.pipe-seg{margin:0 0 14px}
+.eq-viz{margin:16px 0}
+.gr-b.c-rdv{background-color:var(--s2)}

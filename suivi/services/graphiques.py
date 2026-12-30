@@ -115,3 +115,25 @@ def tendance(valeurs: list) -> dict | None:
     xy = [(i / n * 100, 30 - (v - bas) / ((haut - bas) or 1) * 26) for i, v in pts]
     d = "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in xy)
     return {"d": d, "aire": f"{d} L{xy[-1][0]:.2f} 32 L{xy[0][0]:.2f} 32 Z", "fin": {"x": xy[-1][0], "y": xy[-1][1]}}
+
+
+def segments(parts: list[dict]) -> dict:
+    """Barre segmentée à 100 % : parts [{"txt", "v", "teinte"}] (teinte : s1..s5, ok, warn, bad, gris).
+    Les parts nulles restent dans la légende (avec 0) mais pas dans la barre."""
+    total = sum(float(p["v"] or 0) for p in parts)
+    res = [{**p, "pct": (float(p["v"] or 0) / total * 100) if total else 0.0} for p in parts]
+    return {"parts": res, "total": total, "vide": not total}
+
+
+def colonnes(libelles: list[str], valeurs: list, cle: str = "ap", nom: str = "", courant: int | None = None, unite: str = "nb") -> dict:
+    """Une seule série en colonnes (comptages par jour, semaine ou mois)."""
+    g = serie_temporelle(libelles, [{"cle": cle, "nom": nom, "forme": "barre", "valeurs": valeurs}], courant=courant, unite=unite)
+    g["vide"] = not any(float(v or 0) for v in valeurs)
+    g["total"] = sum(float(v or 0) for v in valeurs)
+    return g
+
+
+def barlist(lignes: list[dict]) -> dict:
+    """Liste à barres (BarList) : lignes [{"txt", "v", "teinte"?, "url"?, "note"?}], triées par l'appelant."""
+    haut = max([float(l["v"] or 0) for l in lignes] + [1.0])
+    return {"lignes": [{**l, "pct": float(l["v"] or 0) / haut * 100} for l in lignes], "vide": not any(float(l["v"] or 0) for l in lignes)}

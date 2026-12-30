@@ -1,0 +1,5 @@
+{% load prospection_tags suivi_tags %}{# Barre segmentée : g = graphiques.segments(...) ; unite="eur" pour des montants #}<figure class="seg-fig">
+  <div class="seg" role="img" aria-label="{% for p in g.parts %}{{ p.txt }} {% if unite == 'eur' %}{{ p.v|euros:0 }}{% else %}{{ p.v }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}">
+    {% for p in g.parts %}{% if p.pct %}<i class="t-{{ p.teinte }}" style="flex-basis:{{ p.pct|pc }}%" title="{{ p.txt }} : {% if unite == 'eur' %}{{ p.v|euros:0 }}{% else %}{{ p.v }}{% endif %} ({{ p.pct|floatformat:0 }} %)"></i>{% endif %}{% endfor %}</div>
+  <figcaption class="seg-leg">{% for p in g.parts %}{% if p.url %}<a href="{{ p.url }}"{% else %}<span{% endif %} class="{% if not p.v %}nul{% endif %}"><i class="t-{{ p.teinte }}"></i>{{ p.txt }} <b>{% if unite == 'eur' %}{{ p.v|keur }}{% else %}{{ p.v }}{% endif %}</b>{% if p.url %}</a>{% else %}</span>{% endif %}{% endfor %}</figcaption>
+</figure>

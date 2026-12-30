@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 from . import regles
 from .models import (Activite, ActionLinkedIn, Compte, ConnexionLinkedIn, Contact, HistoriqueFormation, ImportFichier,
                      Opposition, Parametres, PublicationLinkedIn, ReportAction, Signal, Tache)
-from .services import formao, imports, journee as svc_journee, linkedin, posts_ia, qualite, redaction, rgpd, sirene
+from .services import formao, imports, journee as svc_journee, linkedin, posts_ia, qualite, redaction, rgpd, sirene, visuels
 from .services.texte import normaliser
 from .services.scoring import besoin, recalculer, recalculer_tout
 
@@ -66,6 +66,7 @@ def journee(request):
         appels_reportes=sum(1 for a in appels if a.retard > 0), boutons_resultat=qualification.BOUTONS_RESULTAT, faites=faites,
         total=len(actions) + len(appels),
         objectif=p.objectif_actions_jour, pct=min(100, round(faites / max(1, p.objectif_actions_jour) * 100)), signaux=recents,
+        viz=visuels.journee(request.user, faites, p.objectif_actions_jour),
         nb_a=Compte.objects.filter(palier="A").exclude(statut__in=regles.STATUTS_INACTIFS).count(), bilan=bilan_nuit(), saison=regles.SAISONS[timezone.localdate().month],
         nb_actifs=Compte.objects.exclude(statut__in=regles.STATUTS_INACTIFS).count(),
         sans_appel=len(qualification.sans_tache(list(Compte.objects.filter(statut__in=qualification.STATUTS_A_TRAITER)))),
@@ -134,7 +135,7 @@ def prospects(request):
     return render(request, "prospection/prospects.html", _ctx(
         request, comptes=comptes, imp_filtre=imp, qs_sans_import=sans_import.urlencode(), vue=vue, vues=VUES, segments=regles.SEGMENT_CHOICES, statuts=regles.STATUTS, departements=deps, g=request.GET,
         affichage=affichage, qs_sans_affichage=q.urlencode(), colonnes=colonnes, sequences=Sequence.objects.filter(actif=True),
-        coord_en_attente=Compte.objects.filter(enrichir_demande_le__isnull=False).count(),
+        coord_en_attente=Compte.objects.filter(enrichir_demande_le__isnull=False).count(), viz=visuels.prospects(comptes),
     ))
 
 
@@ -608,7 +609,7 @@ def historique(request):
     return render(request, "prospection/historique.html", _ctx(
         request, lignes=lignes, prestations=regles.ECHEANCES.items(), clients=clients,
         nb_retard=sum(1 for h in lignes if h.etat == "retard"), nb_relancer=sum(1 for h in lignes if h.etat == "relancer"),
-        stagiaires_12=sum(h.nb_stagiaires for h in lignes if h.jours_restants <= 365 and "SST" in h.prestation),
+        stagiaires_12=sum(h.nb_stagiaires for h in lignes if h.jours_restants <= 365 and "SST" in h.prestation), viz=visuels.historique(lignes),
     ))
 
 
@@ -658,7 +659,8 @@ def taches(request):
     qs = Tache.objects.select_related("compte").filter(Q(faite_le__isnull=True) | Q(faite_le__gte=timezone.now() - timedelta(days=1)))
     if type_:
         qs = qs.filter(type=type_)
-    return render(request, "prospection/taches.html", _ctx(request, taches=qs.order_by("faite_le", "echeance")[:300], type=type_, types=Tache.TYPES))
+    return render(request, "prospection/taches.html", _ctx(request, taches=qs.order_by("faite_le", "echeance")[:300], type=type_, types=Tache.TYPES,
+                                                          viz=visuels.taches(Tache.objects.filter(faite_le__isnull=True).only("type", "echeance", "faite_le"))))
 
 
 # ------------------------------------------------------------------ Opposition
