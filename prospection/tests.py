@@ -2356,3 +2356,18 @@ class RappelEmailCourt(TestCase):
         for ton, _ in reconquete.TONS:
             corps = reconquete.etapes_sequence("devis", ton)[0][3]
             self.assertFalse(corps.split(chr(10) * 2)[1].startswith(("Pour", "Petit")), ton)
+
+
+class RappelSequencesExistantes(TestCase):
+    def test_sequences_modeles_completees_sans_toucher_aux_autres(self):
+        import importlib
+        from django.apps import apps as _apps
+        from .models import EtapeSequence, Sequence
+        mig = importlib.import_module("prospection.migrations.0039_rappel_sequences_modeles")
+        a = Sequence.objects.create(nom="Reconquête : ancien client (direct et bref)")
+        EtapeSequence.objects.create(sequence=a, ordre=1, type="email", corps="{salutation}\n\nA.\n\nB ?\n\nCordialement,\n{signature}")
+        b = Sequence.objects.create(nom="Ma séquence à moi")
+        EtapeSequence.objects.create(sequence=b, ordre=1, type="email", corps="{salutation}\n\nA.\n\nB ?")
+        mig.appliquer(_apps, None)
+        self.assertIn("Pour rappel :", a.etapes.first().corps)
+        self.assertNotIn("Code du travail", b.etapes.first().corps)
