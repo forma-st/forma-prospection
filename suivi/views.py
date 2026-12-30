@@ -419,7 +419,7 @@ def reconquete(request):
             messages.success(request, f"{n} appel{'s' if n > 1 else ''} planifié{'s' if n > 1 else ''} : ils s'affichent chaque jour dans Ma journée."
                              if n else "Rien à planifier : ces fiches ont déjà un appel de reconquête prévu.")
         elif action == "inscrire":
-            n, refus = R.inscrire(choisis, request.user)
+            n, refus = R.inscrire(choisis, request.user, request.POST.get("ton", "courtois"))
             messages.success(request, f"{n} contact{'s' if n > 1 else ''} inscrit{'s' if n > 1 else ''} dans la séquence de relance. "
                              "Les e-mails attendent votre validation dans Messagerie.")
             if refus:
@@ -451,6 +451,7 @@ def reconquete(request):
         typologies=[(t, s["typologies"].get(t, 0)) for t in R.TYPOLOGIES if s["typologies"].get(t)], toutes_typologies=R.TYPOLOGIES,
         motifs=Reconquete.MOTIFS, etats=Reconquete.ETATS, delai_rgpd=R.DELAI_RGPD_ANS,
         personnes=get_user_model().objects.filter(is_active=True).order_by("first_name", "username"),
-        debut=R.jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], argumentaire=vente.RECONQUETE,
+        debut=R.jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], argumentaire=vente.RECONQUETE, tons=R.TONS,
+        apercus=[(k, lib, [(ton, R.TEXTES[k][ton][0], R.TEXTES[k][ton][1].strip()) for ton, _ in R.TONS]) for k, lib in Reconquete.MOTIFS],
         qs_filtres=request.GET.urlencode(),
     ))

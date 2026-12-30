@@ -425,66 +425,146 @@ def planifier(rs: list[Reconquete], par_jour: int, personnes: list, debut: date 
     return len(rs)
 
 
-NOMS_SEQUENCES = {"recyclage": "Reconquête : recyclage à refaire", "sans_achat": "Reconquête : ancien client",
+NOMS_SEQUENCES = {"recyclage": "Reconquête : renouvellement des formations", "sans_achat": "Reconquête : ancien client",
                   "devis": "Reconquête : devis sans suite"}
+TONS = [("courtois", "Courtois"), ("cordial", "Cordial"), ("direct", "Direct et bref")]
+FORMULES = {"courtois": "Je vous prie d'agréer l'expression de mes salutations distinguées.",
+            "cordial": "Bien cordialement,", "direct": "Cordialement,"}
+# Écrits du point de vue du client qui les reçoit : un remerciement sincère, une raison d'agir maintenant (le maintien des
+# compétences), la facilité pour lui, une seule question. Aucune formation précise n'est citée pour les anciens clients :
+# seuls des faits du profil FORMA'ST (formateurs sapeurs-pompiers, sessions sur site, dates adaptées).
+TEXTES = {
+    "recyclage": {
+        "courtois": (
+            "Renouvellement des formations de vos équipes", """
+Vous avez fait confiance à FORMA'ST pour former vos équipes, et nous vous en remercions.
 
+Les compétences en sécurité s'entretiennent dans le temps : certaines formations doivent être renouvelées pour rester valables, et les nouveaux arrivants doivent être formés à leur tour. Il est temps de penser au renouvellement et au maintien des compétences de vos équipes.
 
-def _e(corps: str) -> str:
-    return "{salutation}\n\n" + corps.strip() + "\n\nBien cordialement,\n{signature}"
+Nous pouvons organiser cette session dans vos locaux, aux dates qui conviennent à votre organisation, avec nos formateurs sapeurs-pompiers.
 
+Pourriez-vous m'indiquer la période qui vous conviendrait le mieux ? Je vous proposerai volontiers deux dates.""",
+            "RE: Renouvellement des formations de vos équipes", """
+Je me permets de revenir vers vous au sujet du renouvellement des formations de vos équipes.
 
-ETAPES_SEQUENCES = {
-    "recyclage": [
-        ("email", 0, "Recyclage {recyclage} : on cale une date ?", _e("""
-{rappel_formation}Le recyclage {recyclage} est maintenant à prévoir pour garder des équipes à jour.
+Une demi-journée suffit souvent. Si le moment n'est pas opportun, je vous recontacterai volontiers à la date de votre choix."""),
+        "cordial": (
+            "Le renouvellement des formations de vos équipes", """
+Merci encore pour la confiance que vous nous avez accordée en formant vos équipes avec FORMA'ST.
 
-Nous avons des dates en janvier et en février. Nous pouvons aussi former vos nouveaux arrivants le même jour.
+C'est le bon moment pour penser au renouvellement et au maintien de leurs compétences : certaines formations se renouvellent pour rester valables, et vos nouveaux arrivants pourront être formés le même jour.
 
-Voulez-vous que je vous propose deux dates ?"""), ""),
-        ("appel", 3, "", "", "Appeler : date du recyclage, nombre de personnes, nouveaux arrivants"),
-        ("email", 5, "RE: Recyclage {recyclage}", _e("""
-Je reviens vers vous pour le recyclage {recyclage}. Un créneau d'une demi-journée suffit souvent.
+Nous venons dans vos locaux, aux dates qui vous arrangent, avec nos formateurs sapeurs-pompiers.
 
-Quelle période vous arrange le mieux ?"""), ""),
-    ],
-    "sans_achat": [
-        ("email", 0, "Vos formations sécurité pour cette année", _e("""
-{rappel_formation}Cela fait un moment que nous n'avons pas travaillé ensemble. Vos équipes ont peut-être changé : nouveaux arrivants, recyclages, exercice d'évacuation.
+Souhaitez-vous que je vous propose deux dates ?""",
+            "RE: Le renouvellement des formations de vos équipes", """
+Je reviens vers vous au sujet du renouvellement des formations de vos équipes. Quelle période vous arrangerait ?
 
-Je vous propose un point de 15 minutes pour préparer l'année. Quel moment vous convient ?"""), ""),
-        ("appel", 4, "", "", "Appeler : nouveaux arrivants, recyclages à prévoir, exercice d'évacuation"),
-        ("email", 6, "RE: Vos formations sécurité pour cette année", _e("""
-Je me permets de revenir vers vous. Souhaitez-vous que je vous envoie une proposition de dates ?"""), ""),
-    ],
-    "devis": [
-        ("email", 0, "Votre projet de formation", _e("""
-{rappel_devis}Votre besoin est-il toujours d'actualité ?
+Si ce n'est pas le moment, dites-le-moi simplement : je vous recontacterai plus tard."""),
+        "direct": (
+            "Renouveler les formations de vos équipes", """
+Vous avez formé vos équipes avec FORMA'ST : merci pour votre confiance.
 
-Je peux mettre à jour la proposition et vous donner des dates pour le premier trimestre."""), ""),
-        ("appel", 3, "", "", "Appeler : besoin toujours là ? qui décide ? quelles dates ?"),
-        ("email", 6, "RE: Votre projet de formation", _e("""
-Je reviens vers vous au sujet de votre projet de formation. Un simple « oui » ou « pas maintenant » m'aide à vous répondre au bon moment."""), ""),
-    ],
+Il est temps de renouveler et de maintenir leurs compétences. Session dans vos locaux, à vos dates, avec nos formateurs sapeurs-pompiers.
+
+Je vous propose deux dates ?""",
+            "RE: Renouveler les formations de vos équipes", """
+Un mot de votre part et je vous envoie deux dates. Une demi-journée suffit souvent."""),
+    },
+    "sans_achat": {
+        "courtois": (
+            "Le maintien des compétences de vos équipes", """
+Vous avez fait confiance à FORMA'ST pour une formation de vos équipes, et nous vous en remercions.
+
+Depuis, vos équipes ont sans doute évolué : nouveaux arrivants, formations à renouveler, exercices à prévoir. Il est temps de penser au renouvellement et au maintien de leurs compétences.
+
+Je vous propose un court échange d'un quart d'heure pour faire le point avec vous et établir un calendrier adapté à votre organisation.
+
+Quel moment vous conviendrait ?""",
+            "RE: Le maintien des compétences de vos équipes", """
+Je me permets de revenir vers vous. Souhaitez-vous que je vous adresse une proposition de dates pour les mois à venir ?"""),
+        "cordial": (
+            "Où en sont les formations sécurité de vos équipes ?", """
+Vous avez déjà formé vos équipes avec FORMA'ST, et nous vous en remercions.
+
+Les équipes changent, les compétences s'entretiennent : c'est le bon moment pour penser au renouvellement et au maintien de leurs compétences.
+
+Nous pouvons en parler un quart d'heure et vous proposer un calendrier simple, dans vos locaux, avec nos formateurs sapeurs-pompiers.
+
+Quel moment vous arrangerait ?""",
+            "RE: Où en sont les formations sécurité de vos équipes ?", """
+Je reviens vers vous : voulez-vous que je vous envoie quelques dates pour les mois à venir ?"""),
+        "direct": (
+            "Les formations sécurité de vos équipes", """
+Merci d'avoir formé vos équipes avec FORMA'ST.
+
+Il est temps de penser au renouvellement et au maintien de leurs compétences : nouveaux arrivants, formations à renouveler.
+
+Un quart d'heure suffit pour faire le point. Quel moment vous convient ?""",
+            "RE: Les formations sécurité de vos équipes", """
+Je vous envoie quelques dates pour les mois à venir ?"""),
+    },
+    "devis": {
+        "courtois": (
+            "Votre projet de formation", """
+{rappel_devis}Nous vous remercions de l'intérêt que vous avez porté à nos formations.
+
+Votre projet est-il toujours d'actualité ? Je peux actualiser notre proposition et vous soumettre de nouvelles dates, dans vos locaux, avec nos formateurs sapeurs-pompiers.""",
+            "RE: Votre projet de formation", """
+Je me permets de revenir vers vous au sujet de votre projet de formation. Une simple réponse, même pour un report, me permettra de vous recontacter au bon moment."""),
+        "cordial": (
+            "Votre projet de formation", """
+{rappel_devis}Merci encore pour l'intérêt que vous avez porté à nos formations.
+
+Votre projet est-il toujours d'actualité ? Je peux mettre la proposition à jour et vous donner de nouvelles dates.""",
+            "RE: Votre projet de formation", """
+Je reviens vers vous au sujet de votre projet de formation. Un simple « oui » ou « pas maintenant » m'aide à vous répondre au bon moment."""),
+        "direct": (
+            "Votre projet de formation", """
+{rappel_devis}Votre besoin est-il toujours là ? Je peux mettre la proposition à jour et vous donner des dates.""",
+            "RE: Votre projet de formation", """
+Toujours d'actualité, ou à reporter ? Un mot suffit."""),
+    },
 }
+APPELS = {"recyclage": (3, "Appeler : renouvellement, nombre de personnes, nouveaux arrivants, dates"),
+          "sans_achat": (4, "Appeler : évolution des équipes, renouvellements à prévoir, calendrier"),
+          "devis": (3, "Appeler : besoin toujours là ? qui décide ? quelles dates ?")}
 
 
-def sequence_pour(motif: str):
+def _e(corps: str, ton: str) -> str:
+    return "{salutation}\n\n" + corps.strip() + f"\n\n{FORMULES[ton]}\n" + "{signature}"
+
+
+def etapes_sequence(motif: str, ton: str = "courtois") -> list[tuple]:
+    ton = ton if ton in FORMULES else "courtois"
+    o1, c1, o2, c2 = TEXTES[motif][ton]
+    delai, appel = APPELS[motif]
+    return [("email", 0, o1, _e(c1, ton), ""), ("appel", delai, "", "", appel), ("email", 5 if motif == "recyclage" else 6, o2, _e(c2, ton), "")]
+
+
+def nom_sequence(motif: str, ton: str = "courtois") -> str:
+    return f"{NOMS_SEQUENCES[motif]} ({dict(TONS).get(ton, 'Courtois').lower()})"
+
+
+def sequence_pour(motif: str, ton: str = "courtois"):
+    """La séquence du motif dans ce ton : créée une fois, puis librement modifiable dans Séquences."""
     from prospection.models import EtapeSequence, Sequence
-    s = Sequence.objects.filter(nom=NOMS_SEQUENCES[motif]).first()
+    ton = ton if ton in FORMULES else "courtois"
+    s = Sequence.objects.filter(nom=nom_sequence(motif, ton)).first()
     if s:
         return s
-    s = Sequence.objects.create(nom=NOMS_SEQUENCES[motif], description="Fichier de reconquête : relance par e-mail et appel.",
+    s = Sequence.objects.create(nom=nom_sequence(motif, ton), description=f"Reconquête, ton {dict(TONS)[ton].lower()} : e-mail, appel, relance.",
                                 mode_validation="brouillon")
-    for i, (type_, delai, objet, corps, intitule) in enumerate(ETAPES_SEQUENCES[motif], start=1):
+    for i, (type_, delai, objet, corps, intitule) in enumerate(etapes_sequence(motif, ton), start=1):
         EtapeSequence.objects.create(sequence=s, ordre=i, type=type_, delai_jours=delai, canal_redaction="email",
                                      objet=objet, corps=corps, intitule=intitule)
     return s
 
 
-def inscrire(rs: list[Reconquete], utilisateur=None) -> tuple[int, list[str]]:
+def inscrire(rs: list[Reconquete], utilisateur=None, ton: str = "courtois") -> tuple[int, list[str]]:
     n, refus = 0, []
     for r in rs:
-        s = sequence_pour(r.motif)
+        s = sequence_pour(r.motif, ton)
         k = sequences.contact_pour(s, r.compte)
         if not k or not k.email:
             refus.append(f"{r.compte.nom} : pas d'e-mail")

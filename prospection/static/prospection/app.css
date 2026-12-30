@@ -800,3 +800,5 @@ fieldset.activites{min-width:0} .act{white-space:normal}
   .rq-table td.cb{grid-row:1/4} .rq-table td.rq-nom{grid-column:2} .rq-table td.rq-pot{grid-column:3;grid-row:1;min-width:0}
   .rq-table td.rq-motif,.rq-table td.rq-actions{grid-column:2/4}
 }
+.rq-apercu{border-top:1px solid var(--line);padding:10px 0} .rq-apercu summary{cursor:pointer}
+.rq-mail{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-2)} .rq-objet{font-weight:600;margin:4px 0 8px}

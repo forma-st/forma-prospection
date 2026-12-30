@@ -631,7 +631,7 @@ from datetime import datetime  # noqa: E402
 from unittest import mock  # noqa: E402
 
 
-from prospection.models import Contact, Opposition, Parametres  # noqa: E402
+from prospection.models import Contact, Inscription, Opposition, Parametres  # noqa: E402
 from prospection.services import redaction, sequences as seq_service  # noqa: E402
 
 from .models import Reconquete  # noqa: E402
@@ -751,9 +751,20 @@ class Reconquetes(Base):
         etape = R.sequence_pour("recyclage").etapes.order_by("ordre").first()
         k = Contact.objects.get(email="c.martin@tilleuls.fr")
         objet, corps = seq_service.rediger_etape(etape, k)
-        self.assertIn("Recyclage Incendie / évacuation", objet)
-        self.assertIn("formation Incendie / évacuation avec FORMA'ST en 09/2024", corps)
+        self.assertEqual(objet, "Renouvellement des formations de vos équipes")
+        self.assertIn("nous vous en remercions", corps)
+        self.assertIn("renouvellement et au maintien des compétences", corps)
+        self.assertNotIn("Incendie", corps)  # ancien client : on reste générique
+        self.assertIn("salutations distinguées", corps)
         self.assertNotIn("{", corps)
+        # autre ton : autre séquence, autre formule
+        direct = R.sequence_pour("recyclage", "direct")
+        self.assertNotEqual(direct.pk, etape.sequence_id)
+        self.assertIn("(direct et bref)", direct.nom)
+        self.assertIn("Cordialement,", direct.etapes.order_by("ordre").first().corps)
+        devis = R.sequence_pour("devis", "cordial").etapes.order_by("ordre").first()
+        k2 = Compte.objects.get(nom="Mairie de Villebon").contacts.get()
+        self.assertIn("Nous vous avions adressé un devis", seq_service.rediger_etape(devis, k2)[1])
         # une fiche ordinaire garde des textes propres
         autre = Contact.objects.create(compte=self.c, prenom="Ana", nom="Lopez", email="ana@ex.fr")
         self.assertNotIn("{", seq_service.rediger_etape(etape, autre)[1])
@@ -785,6 +796,11 @@ class Reconquetes(Base):
         self.client.post(reverse("suivi:reconquete"), {"un": f"{rq.pk}:contacte"})
         rq.refresh_from_db()
         self.assertEqual(rq.etat, "contacte")
+        self.assertContains(rep, "Les e-mails envoyés")
+        self.assertContains(rep, "Direct et bref")
+        t = Reconquete.objects.get(compte__nom="Ehpad Les Tilleuls")
+        self.client.post(reverse("suivi:reconquete"), {"action": "inscrire", "ids": [t.pk], "ton": "cordial"})
+        self.assertTrue(Inscription.objects.filter(sequence__nom__endswith="(cordial)").exists())
         rep = self.client.post(reverse("suivi:reconquete"), {"action": "planifier", "priorite": "1", "par_jour": "5",
                                                              "personnes": [self.m.pk, self.s.pk]}, follow=True)
         self.assertContains(rep, "planifié")

@@ -35,7 +35,8 @@
   </form>
   {% if s.prio_email %}<form method="post" class="rq-second">{% csrf_token %}<input type="hidden" name="action" value="inscrire"><input type="hidden" name="priorite" value="1">
     <button class="btn sec sm">Préparer l'e-mail de relance pour {{ s.prio_email }} contact{{ s.prio_email|pluralize }}</button>
-    <span class="small muted">Séquence adaptée au motif. Chaque e-mail attend votre validation.</span></form>{% endif %}
+    <label class="row small">Ton <select name="ton">{% for k, l in tons %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+    <span class="small muted">Texte adapté au motif. Chaque e-mail attend votre validation. <a href="#rq-mails">Lire les e-mails</a></span></form>{% endif %}
 </section>
 
 <div class="kpis rq-kpis">
@@ -79,6 +80,7 @@
     <button class="btn sm" name="action" value="planifier">Planifier un appel</button><input type="hidden" name="par_jour" value="6">
     {% for p in personnes %}<input type="hidden" name="personnes" value="{{ p.pk }}">{% endfor %}
     <button class="btn sm sec" name="action" value="inscrire">Préparer l'e-mail</button>
+    <label class="row small">Ton <select name="ton">{% for k, l in tons %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
     <button class="btn sm ghost" name="action" value="contacte">Contactés</button>
     <button class="btn sm ghost" name="action" value="plus_tard">Pas maintenant</button>
   </div>
@@ -129,6 +131,15 @@
     <p><b>Objectif : un devis signé d'ici fin janvier.</b> Un appel bien préparé vaut mieux que trois e-mails.</p>
     <div class="row"><a class="btn" href="#planifier">Planifier les appels</a><a class="btn ghost" href="{% url 'suivi:guide' %}">Guide de vente</a></div>
   </div>
+</section>
+
+<section class="card" id="rq-mails" aria-labelledby="rq-mails-t">
+  <h2 id="rq-mails-t">Les e-mails envoyés</h2>
+  <p class="small muted">Premier e-mail de chaque séquence, tel que le client le lira. Le bonjour, la signature et la mention d'information sont ajoutés à l'envoi. Vous pouvez modifier chaque texte dans Séquences.</p>
+  {% for k, lib, versions in apercus %}<details class="rq-apercu"{% if forloop.first %} open{% endif %}><summary><b>{{ lib }}</b></summary>
+    <div class="grid g3">{% for ton, objet, corps in versions %}<div class="rq-mail"><div class="small muted">{% for t, l in tons %}{% if t == ton %}{{ l }}{% endif %}{% endfor %}</div>
+      <p class="rq-objet">{{ objet }}</p><p class="small">{{ corps|cut:"{rappel_devis}"|linebreaksbr }}</p></div>{% endfor %}</div>
+  </details>{% endfor %}
 </section>
 
 <section class="card rq-rgpd" aria-labelledby="rq-rgpd">
