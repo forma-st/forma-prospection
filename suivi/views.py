@@ -404,7 +404,7 @@ def reconquete(request):
             messages.success(request, f"{r.get('clients', 0)} anciens clients et {r.get('devis', 0)} devis sans suite chargés : "
                              f"{r.get('crees', 0)} fiches créées, {r.get('completes', 0)} complétées, {r.get('contacts', 0)} contacts ajoutés."
                              + (f" {r['opposes']} adresse{'s' if r['opposes'] > 1 else ''} sur la liste d'opposition, ignorée{'s' if r['opposes'] > 1 else ''}." if r.get("opposes") else "")
-                             + (f" {r['retires']} retirés et {r.get('a_verifier', 0)} à vérifier d'après le constat comptable." if r.get("retires") or r.get("a_verifier") else "")
+                             + (f" {r.get('retires', 0)} retirés et {r.get('a_verifier', 0)} à vérifier d'après le constat comptable." if r.get("retires") or r.get("a_verifier") else "")
                              + " Le fichier n'est pas conservé.")
             return redirect(retour)
         if action in ("planifier", "inscrire") and not choisis and request.POST.get("priorite"):

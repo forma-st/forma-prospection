@@ -828,3 +828,17 @@ class ImportReconquetePartout(Reconquetes):
         R.importer(b.getvalue(), self.m)
         emails = set(Compte.objects.get(nom="Boulangerie Petit").contacts.values_list("email", flat=True))
         self.assertEqual(emails, {"boulangerie.petit@gmail.com", "compta@petit.fr", "contact@petit.fr"})
+
+
+class ImportSansRetrait(Reconquetes):
+    def test_lignes_a_verifier_sans_retrait(self):
+        """Régression : un fichier avec des lignes « à vérifier » mais aucune « retirée » provoquait une erreur 500."""
+        from openpyxl import load_workbook
+        import io as _io
+        wb = load_workbook(_io.BytesIO(classeur_fictif()))
+        wb["À retirer ou vérifier"]["D2"] = "À vérifier avec la comptabilité"
+        b = _io.BytesIO()
+        wb.save(b)
+        rep = self.client.post(reverse("suivi:reconquete"), {"action": "importer", "fichier": SimpleUploadedFile("r.xlsx", b.getvalue())}, follow=True)
+        self.assertEqual(rep.status_code, 200)
+        self.assertContains(rep, "0 retirés et 1 à vérifier")
