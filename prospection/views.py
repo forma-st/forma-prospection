@@ -374,8 +374,24 @@ def import_fichier(request):
     if request.method == "POST" and request.FILES.get("fichier"):
         f = request.FILES["fichier"]
         type_ = request.POST.get("type", "prospects")
+        contenu = f.read()
+        if f.name.lower().endswith(".xlsx") and type_ == "prospects":
+            from suivi.services import reconquete
+            try:
+                reconnu = bool({"clients", "devis"} & set(reconquete._feuilles(contenu)))
+            except Exception:
+                reconnu = False
+            if reconnu:  # fichier de reconquête : toutes ses feuilles, contacts appariés, fiches hors IA
+                try:
+                    r = reconquete.importer(contenu, request.user)
+                except Exception as e:
+                    messages.error(request, f"Fichier de reconquête illisible ({e.__class__.__name__}).")
+                    return redirect("prospection:import")
+                messages.success(request, f"Fichier de reconquête reconnu : {r.get('clients', 0)} anciens clients et {r.get('devis', 0)} devis "
+                                 f"sans suite, {r.get('contacts', 0)} contacts ajoutés. Le fichier n'est pas conservé.")
+                return redirect("suivi:reconquete")
         try:
-            entetes, lignes = imports.lire_fichier(f.name, f.read())
+            entetes, lignes = imports.lire_fichier(f.name, contenu)
         except Exception as e:
             messages.error(request, f"Fichier illisible : {e}")
             return redirect("prospection:import")

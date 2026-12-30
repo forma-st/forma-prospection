@@ -29,16 +29,16 @@ SYNONYMES = {
     "segment": r"segment|secteur",
     "statut": r"^statut\s*$|^[ée]tat$",
     "adresse": r"^adresse(?!.*mail)|^rue|^voie",
-    "nom": r"raison|soci[ée]t[ée]|entreprise|company|denomination",
+    "nom": r"raison|soci[ée]t[ée]|entreprise|company|denomination|^client$|^prospect$|^[ée]tablissement$|^organisme$|^structure$",
     "siret": r"siret|siren",
     "code_postal": r"code.?postal|^cp$|zip",
     "ville": r"ville|commune|city|localit",
     "naf": r"naf|ape",
     "effectif": r"effectif|salari|employ",
     "prenom": r"pr[ée]nom|first",
-    "contact": r"^(?!.*(mail|t[ée]l|phone|portable|poste|job|fonction|pr[ée]nom|civilit)).*(contact|interlocuteur)|^nom$|^last",
+    "contact": r"^(?!.*(e-?mail\b|courriel|t[ée]l|phone|portable|poste|job|fonction|pr[ée]nom|civilit)).*(contact|interlocuteur)|^nom$|^last",
     "fonction": r"fonction|poste|titre|job",
-    "email": r"mail",
+    "email": r"e-?mail\b|^mail|courriel",
     "telephone": r"t[ée]l|phone|portable",
     "site_web": r"site|web|url",
     "linkedin": r"linkedin",
@@ -157,7 +157,8 @@ def analyser(imp: ImportFichier) -> list[dict]:
         o = _ligne(imp, r)
         nom = o.get("nom", "")
         siret = re.sub(r"\s", "", o.get("siret", ""))
-        email = o.get("email", "").lower()
+        trouves = re.findall(EMAIL, o.get("email", "") + " " + o.get("contact", ""))
+        email = trouves[0].lower() if len(trouves) == 1 else ""  # plusieurs adresses : contrôlées une par une à l'import
         from .texte import normaliser
         n = re.sub(r"[^a-z0-9]+", " ", re.sub(r"\b(sas|sarl|sa|sasu|eurl|sci|snc|et cie|cie)\b", " ", normaliser(nom))).strip()
         doublon = None
@@ -237,14 +238,10 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
             c.save()
             crees += 1
             Activite.objects.create(compte=c, type="systeme", texte=f"Créé par l'import « {imp.nom_fichier} ».", utilisateur=utilisateur)
-        nom_contact, prenom = o.get("contact", "").strip(), o.get("prenom", "").strip()
-        civilite = re.match(r"(?i)(m\.?|mr\.?|mme\.?|mlle\.?|monsieur|madame|mademoiselle)\s+", nom_contact)
-        if civilite:  # « Mme Van Rechem » : tout ce qui suit la civilité est le nom
-            nom_contact = nom_contact[civilite.end():].strip()
-        elif nom_contact and not prenom and " " in nom_contact:
-            prenom, nom_contact = nom_contact.split(" ", 1)
-        if nom_contact or prenom:
-            email = o.get("email", "").lower()
+        personnes, restantes = _personnes_de(o)
+        for nom_contact, prenom, email in personnes:
+            if email and est_oppose(email):
+                email = ""
             perso = email.split("@")[-1].startswith(regles.DOMAINES_PERSONNELS) if email else False
             complet = f"{prenom} {nom_contact}".strip().lower()
             existe = any((email and k.email.lower() == email) or k.nom_complet.lower() == complet for k in c.contacts.all())
@@ -256,8 +253,8 @@ def appliquer(imp: ImportFichier, utilisateur=None) -> dict:
                     email="" if perso else email, statut_email="probable" if email and not perso else "absent",
                     telephone=o.get("telephone", ""), linkedin_url=o.get("linkedin", "") if o.get("linkedin", "").startswith("http") else "",
                 )
-        elif o.get("email", "").strip() and "@" in o["email"]:
-            _sans_nom(c, o.get("email", ""), o.get("telephone", ""), o.get("fonction", ""))
+        for email in restantes:
+            _sans_nom(c, email, o.get("telephone", ""), o.get("fonction", ""))
         _standard(c, o.get("tel_standard", ""), o.get("email_standard", ""))
         if o.get("remarques", "").strip():
             Activite.objects.create(compte=c, type="note", utilisateur=utilisateur,
@@ -304,20 +301,50 @@ def _adresse(adresse: str, cp: str, ville: str) -> tuple[str, str, str]:
     return adresse, cp, ville
 
 
-def _sans_nom(c: Compte, email: str, tel: str, fonction: str) -> None:
+EMAIL = r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+"
+
+
+def _personnes_de(o: dict) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """Personnes (nom, prénom, e-mail) d'une ligne, et e-mails sans nom. Une cellule peut en contenir plusieurs,
+    séparés par « ; », une barre ou un retour à la ligne : ils sont appariés dans l'ordre quand leur nombre concorde."""
+    emails = list(dict.fromkeys(e.lower() for e in re.findall(EMAIL, o.get("email", "") + " " + o.get("contact", ""))))
+    noms = [x.strip() for x in re.split(r"[;\n/]", re.sub(EMAIL, "", o.get("contact", ""))) if len(x.strip()) > 1]
+    prenoms = [x.strip() for x in re.split(r"[;\n/]", o.get("prenom", ""))]
+    personnes = []
+    for i, nom_contact in enumerate(noms or ([""] if o.get("prenom", "").strip() else [])):
+        prenom = prenoms[i] if i < len(prenoms) else ""
+        civilite = re.match(r"(?i)(m\.?|mr\.?|mme\.?|mlle\.?|monsieur|madame|mademoiselle)\s+", nom_contact)
+        if civilite:  # « Mme Van Rechem » : tout ce qui suit la civilité est le nom
+            nom_contact = nom_contact[civilite.end():].strip()
+        elif nom_contact and not prenom and " " in nom_contact:
+            prenom, nom_contact = nom_contact.split(" ", 1)
+        if nom_contact or prenom:
+            personnes.append([nom_contact, prenom, ""])
+    if personnes and len(personnes) == len(emails):
+        for p, e in zip(personnes, emails):
+            p[2] = e
+        emails = []
+    elif personnes and emails and len(personnes) == 1:  # une personne, plusieurs adresses : la première est la sienne
+        personnes[0][2], emails = emails[0], emails[1:]
+    return [tuple(p) for p in personnes], emails
+
+
+def _sans_nom(c: Compte, email: str, tel: str, fonction: str, garder_perso: bool = False) -> None:
     """E-mail fourni sans nom de personne : adresse générique (contact@, accueil@…) sur le standard, sinon un contact
     « à identifier » qui garde l'adresse. Le nom n'est jamais deviné à partir de l'e-mail."""
     from .coordonnees import _adresse_de_service, mots_du_nom
     email = email.strip().lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", email) or est_oppose(email):
         return
-    if email.split("@")[-1].startswith(regles.DOMAINES_PERSONNELS) and not _adresse_de_service(email.split("@")[0], mots_du_nom(c.nom)):
+    if (not garder_perso and email.split("@")[-1].startswith(regles.DOMAINES_PERSONNELS)
+            and not _adresse_de_service(email.split("@")[0], mots_du_nom(c.nom))):
         return
     if any(k.email.lower() == email for k in c.contacts.all()):
         return
     if _adresse_de_service(email.split("@")[0], mots_du_nom(c.nom)):
         _standard(c, tel, email)
-        return
+        if any(k.email.lower() == email for k in c.contacts.all()):
+            return  # sinon le standard a déjà une adresse : on garde celle-ci à part
     Contact.objects.create(compte=c, nom="À identifier", fonction=fonction.strip(), role="utilisateur", email=email,
                            statut_email="probable", telephone=tel.strip())
 

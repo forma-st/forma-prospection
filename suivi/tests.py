@@ -807,3 +807,24 @@ class Reconquetes(Base):
         rep = self.client.post(reverse("suivi:reconquete"), {"action": "importer",
                                                              "fichier": SimpleUploadedFile("x.csv", b"a;b")}, follow=True)
         self.assertContains(rep, "Déposez le classeur Excel")
+
+
+class ImportReconquetePartout(Reconquetes):
+    def test_import_generique_redirige_vers_reconquete(self):
+        rep = self.client.post(reverse("prospection:import"), {"type": "prospects", "fichier": SimpleUploadedFile("relances.xlsx", classeur_fictif())})
+        self.assertRedirects(rep, reverse("suivi:reconquete"))
+        self.assertEqual(Reconquete.objects.count(), 5)
+        self.assertTrue(Compte.objects.get(nom="Ehpad Les Tilleuls").ia_exclue)
+
+    def test_toutes_les_adresses_sont_gardees(self):
+        from openpyxl import load_workbook
+        import io as _io
+        wb = load_workbook(_io.BytesIO(classeur_fictif()))
+        ws = wb["Clients à relancer"]
+        ws.append(["Sans achat depuis plus d’un an", "Boulangerie Petit", None, datetime(2024, 1, 1), datetime(2025, 2, 1), 500.0, 200.0, 0,
+                   None, None, None, None, None, "boulangerie.petit@gmail.com ; compta@petit.fr ; contact@petit.fr", None, None])
+        b = _io.BytesIO()
+        wb.save(b)
+        R.importer(b.getvalue(), self.m)
+        emails = set(Compte.objects.get(nom="Boulangerie Petit").contacts.values_list("email", flat=True))
+        self.assertEqual(emails, {"boulangerie.petit@gmail.com", "compta@petit.fr", "contact@petit.fr"})

@@ -124,8 +124,8 @@ def _ajouter_contact(c: Compte, nom_complet: str, email: str, rapport: Counter) 
         rapport["opposes"] += 1
         return
     if not nom_complet:
-        if email:
-            _sans_nom(c, email, "", "")
+        if email:  # adresse relevée dans vos propres échanges : gardée même sur un webmail
+            _sans_nom(c, email, "", "", garder_perso=True)
         return
     nom_complet = re.sub(r"(?i)^(m\.?|mr\.?|mme\.?|mlle\.?|monsieur|madame)\s+", "", nom_complet).strip()
     prenom, _, nom = nom_complet.partition(" ")

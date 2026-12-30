@@ -2280,3 +2280,21 @@ class CorrespondanceManuelle(TestCase):
 
     def test_statut_client_oui_non_non_mappe(self):
         self.assertEqual(imports.deviner_correspondance(["Statut Client", "Statut"]), ["", "statut"])
+
+
+class PlusieursAdressesParCellule(TestCase):
+    def test_noms_et_emails_apparies(self):
+        o = {"contact": "Claire Martin ; Paul Durand", "email": "c.martin@x.fr ; p.durand@x.fr"}
+        self.assertEqual(imports._personnes_de(o), ([("Martin", "Claire", "c.martin@x.fr"), ("Durand", "Paul", "p.durand@x.fr")], []))
+        p, reste = imports._personnes_de({"contact": "", "email": "accueil@x.fr / direction@x.fr"})
+        self.assertEqual((p, reste), ([], ["accueil@x.fr", "direction@x.fr"]))
+        self.assertEqual(imports.deviner_correspondance(["Client", "Contact trouvé dans les mails", "E-mail"]), ["nom", "contact", "email"])
+
+    def test_import_garde_chaque_adresse(self):
+        e = ["Client", "Contact(s)", "E-mail"]
+        lignes = [["EHPAD LES ROSES", "Claire Martin ; Paul Durand", "c.martin@roses.fr ; p.durand@roses.fr"],
+                  ["MAIRIE DE X", "", "accueil@mairie-x.fr ; direction@mairie-x.fr"]]
+        imp = ImportFichier.objects.create(nom_fichier="m.csv", type="prospects", entetes=e, lignes=lignes, correspondance=imports.deviner_correspondance(e))
+        imports.appliquer(imp)
+        self.assertEqual(set(Compte.objects.get(nom="Ehpad Les Roses").contacts.values_list("email", flat=True)), {"c.martin@roses.fr", "p.durand@roses.fr"})
+        self.assertEqual(set(Compte.objects.get(nom="Mairie De X").contacts.values_list("email", flat=True)), {"accueil@mairie-x.fr", "direction@mairie-x.fr"})
