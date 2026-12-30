@@ -177,6 +177,24 @@ Seriez-vous ouvert à un échange de 15 minutes, pour voir comment nous pourrion
 ]
 # Les e-mails n'ont pas d'intitulé : on complète chaque étape à six champs.
 MODELES = [(cle, nom, desc, mode, [tuple(e) + ("",) * (6 - len(e)) for e in etapes]) for cle, nom, desc, mode, etapes in MODELES]
+
+# Les textes d'origine restent dans MODELES_ORIGINAUX (corrections des séquences déjà créées) ; chaque premier e-mail reçoit
+# le rappel réglementaire.
+MODELES_ORIGINAUX = MODELES
+
+
+def _avec_rappel(etapes: list) -> list:
+    from ..formulations import ajouter_rappel
+    out, premier = [], True
+    for type_, delai, canal, objet, corps, intitule in etapes:
+        if type_ == "email" and premier:
+            corps, premier = ajouter_rappel(corps), False
+        out.append((type_, delai, canal, objet, corps, intitule))
+    return out
+
+
+MODELES = [(cle, nom, desc, mode, _avec_rappel(etapes)) for cle, nom, desc, mode, etapes in MODELES_ORIGINAUX]
+
 PAR_CLE = {m[0]: m for m in MODELES}
 
 

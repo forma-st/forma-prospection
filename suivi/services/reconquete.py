@@ -537,9 +537,10 @@ def _e(corps: str, ton: str) -> str:
 
 def etapes_sequence(motif: str, ton: str = "courtois") -> list[tuple]:
     ton = ton if ton in FORMULES else "courtois"
+    from prospection.formulations import ajouter_rappel
     o1, c1, o2, c2 = TEXTES[motif][ton]
     delai, appel = APPELS[motif]
-    return [("email", 0, o1, _e(c1, ton), ""), ("appel", delai, "", "", appel), ("email", 5 if motif == "recyclage" else 6, o2, _e(c2, ton), "")]
+    return [("email", 0, o1, ajouter_rappel(_e(c1, ton), ton), ""), ("appel", delai, "", "", appel), ("email", 5 if motif == "recyclage" else 6, o2, _e(c2, ton), "")]
 
 
 def nom_sequence(motif: str, ton: str = "courtois") -> str:

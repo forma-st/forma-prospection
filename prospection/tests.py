@@ -2320,3 +2320,39 @@ class FormulationFormateurs(TestCase):
         self.assertEqual(corriger("Nos formateurs sont sapeurs-pompiers."),
                          "Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.")
         self.assertEqual(corriger("Texte retouché à la main."), "Texte retouché à la main.")
+
+
+class RappelReglementaire(TestCase):
+    def test_modeles_et_reconquete(self):
+        from .services import modeles_sequences
+        from suivi.services import reconquete
+        for _, _, _, _, etapes in modeles_sequences.MODELES:
+            premier = next(e for e in etapes if e[0] == "email")
+            self.assertIn("Code du travail", premier[4])
+        for motif in reconquete.TEXTES:
+            for ton, _ in reconquete.TONS:
+                corps = reconquete.etapes_sequence(motif, ton)[0][3]
+                self.assertIn("L4141-2", corps)
+                self.assertLess(corps.index("Code du travail"), corps.index("{signature}"))
+
+    def test_place_avant_la_question_et_pas_en_double(self):
+        from .formulations import ajouter_rappel
+        t = ajouter_rappel("{salutation}\n\nA.\n\nB ?\n\nBien cordialement,\n{signature}")
+        self.assertEqual(t.split("\n\n")[2][:12], "Pour mémoire")
+        self.assertTrue(t.split("\n\n")[3].startswith("B ?"))
+        self.assertEqual(ajouter_rappel(t), t)
+
+    def test_redaction_integree_et_ia(self):
+        from .services import redaction
+        c = Compte.objects.create(nom="Ehpad Test", ville="Lyon")
+        self.assertIn("L4141-2", redaction.generer(c, None, "email", "chaleureux")["texte"])
+        self.assertIn("R4227-39", redaction.REGLES_IA)
+        self.assertNotIn("{REPERES}", redaction.REGLES_IA)
+
+
+class RappelEmailCourt(TestCase):
+    def test_ne_commence_pas_par_le_rappel(self):
+        from suivi.services import reconquete
+        for ton, _ in reconquete.TONS:
+            corps = reconquete.etapes_sequence("devis", ton)[0][3]
+            self.assertFalse(corps.split(chr(10) * 2)[1].startswith(("Pour", "Petit")), ton)

@@ -110,6 +110,9 @@ def generer(c: Compte, contact: Contact | None, canal: str = "email", ton: str =
             corps += f"\n\n{UMFI}"
         if not court and ton != "direct":
             corps += f"\n\n{PREUVE}"
+        if not court:
+            from ..formulations import RAPPEL_LEGAL
+            corps += "\n\n" + RAPPEL_LEGAL[{"institutionnel": "courtois", "chaleureux": "cordial"}.get(ton, "direct")]
         corps += ("\n\nSeriez-vous disponible pour un échange de 20 minutes, dans le cadre de votre sourçage ?" if g and g.type == "marche"
                   else "\n\nSeriez-vous disponible 15 minutes la semaine prochaine pour en parler ?")
         corps += ("\n\nJe vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées." if ton == "institutionnel"
@@ -191,16 +194,20 @@ class MessageIA(BaseModel):
     champs_a_completer: list[str] = Field(description="Informations manquantes signalées [À COMPLÉTER : …]")
 
 
+from ..formulations import REPERES_REGLEMENTAIRES as _REPERES  # noqa: E402
+
 REGLES_IA = """Tu rédiges pour FORMA'ST, organisme de formation en santé et sécurité au travail (SST, MAC SST, incendie et évacuation,
 UMFI, gestes et postures, QVT / RPS), Qualiopi et habilité INRS SST, qui intervient partout en France.
 Règles absolues :
-1. N'invente rien : aucun chiffre, nom, référence client ou fait absent des DONNÉES. Sinon écris [À COMPLÉTER : …]. Ne dis jamais que tous les formateurs sont sapeurs-pompiers : ce sont des professionnels expérimentés, dont des sapeurs-pompiers.
+1. N'invente rien : aucun chiffre, nom, référence client ou fait absent des DONNÉES. Sinon écris [À COMPLÉTER : …]. Repères réglementaires que tu peux citer, et seulement ceux-là : {REPERES}. Ne dis jamais que tous les formateurs sont sapeurs-pompiers : ce sont des professionnels expérimentés, dont des sapeurs-pompiers.
 2. Vouvoiement, français courant, phrases courtes, pas de superlatifs ni de « je me permets ».
 3. Mots interdits : gratuit, urgent, promo, exceptionnel, garanti, points d'exclamation multiples.
 4. Une seule question d'appel à l'action.
 5. Ne mentionne jamais un accident du travail, une visite du site web ou une ouverture d'e-mail.
 6. E-mail : 60 à 170 mots. LinkedIn : 300 caractères au plus, sans lien. Script d'appel : ouverture 20 s, 3 questions, objections, conclusion.
-7. N'ajoute pas de mention RGPD ni de signature : le logiciel les ajoute."""
+7. N'ajoute pas de mention RGPD ni de signature : le logiciel les ajoute.
+8. Rappelle en une phrase, sans dramatiser, que ces formations répondent à une obligation de l'employeur."""
+REGLES_IA = REGLES_IA.replace("{REPERES}", _REPERES)
 
 
 def ia_disponible() -> bool:

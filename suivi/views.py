@@ -452,6 +452,7 @@ def reconquete(request):
         motifs=Reconquete.MOTIFS, etats=Reconquete.ETATS, delai_rgpd=R.DELAI_RGPD_ANS,
         personnes=get_user_model().objects.filter(is_active=True).order_by("first_name", "username"),
         debut=R.jours_ouvres(timezone.localdate() + timedelta(days=1), 1)[0], argumentaire=vente.RECONQUETE, tons=R.TONS,
-        apercus=[(k, lib, [(ton, R.TEXTES[k][ton][0], R.TEXTES[k][ton][1].strip()) for ton, _ in R.TONS]) for k, lib in Reconquete.MOTIFS],
+        apercus=[(k, lib, [(ton, e[0][2], e[0][3].split("\n\n", 1)[1].rsplit("\n\n", 1)[0]) for ton, _ in R.TONS
+                           for e in [R.etapes_sequence(k, ton)]]) for k, lib in Reconquete.MOTIFS],
         qs_filtres=request.GET.urlencode(),
     ))
