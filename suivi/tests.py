@@ -877,9 +877,9 @@ class TableauDeBordPilotage(TestCase):
         rep = self.client.get(reverse("suivi:pilotage"))
         self.assertContains(rep, 'aria-current="page"', count=1)
         self.assertContains(rep, 'id="nav-replier"')
-        self.assertContains(rep, 'aria-controls="ng-vendre"')
+        self.assertContains(rep, 'aria-controls="ng-quotidien"')
         self.assertNotContains(rep, "Utilisateurs")  # réservé aux administrateurs
         from prospection.menu import MENU
         noms = [p[0] for _, _, _, _, pages in MENU for p in pages]
         self.assertEqual(len(noms), len(set(noms)))
-        self.assertIn('aria-expanded="true" aria-controls="ng-vendre"', rep.content.decode())
+        self.assertIn('aria-expanded="true" aria-controls="ng-quotidien"', rep.content.decode())

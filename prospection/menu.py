@@ -10,6 +10,7 @@ from django.urls import NoReverseMatch, reverse
 
 MENU = [
     ("quotidien", "Au quotidien", "journee", True, [
+        ("suivi:pilotage", "Pilotage", "pilotage", ["pilotage"], "", ""),
         ("prospection:journee", "Ma journée", "journee", ["journee"], "", ""),
         ("agenda:agenda", "Agenda", "agenda", ["agenda"], "", ""),
         ("prospection:taches", "Tâches", "taches", ["taches"], "nb_taches", ""),
@@ -17,7 +18,6 @@ MENU = [
         ("prospection:messagerie", "Messagerie", "messagerie", ["messagerie"], "nb_a_valider", ""),
     ]),
     ("vendre", "Vendre", "affaires", True, [
-        ("suivi:pilotage", "Pilotage", "pilotage", ["pilotage"], "", ""),
         ("suivi:reconquete", "Reconquête", "reconquete", ["reconquete"], "", ""),
         ("suivi:pipeline", "Affaires", "affaires", ["pipeline", "affaire", "nouvelle"], "", ""),
         ("prospection:prospects", "Prospects", "prospects", ["prospects", "compte", "compte_nouveau"], "", ""),

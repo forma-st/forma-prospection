@@ -68,7 +68,7 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "/connexion/"
-LOGIN_REDIRECT_URL = "/prospection/"
+LOGIN_REDIRECT_URL = "/suivi/pilotage/"
 LOGOUT_REDIRECT_URL = "/connexion/"
 
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")

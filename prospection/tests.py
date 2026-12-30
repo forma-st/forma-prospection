@@ -349,8 +349,8 @@ class Autonomie(TestCase):
         self.assertRedirects(self.client.get("/prospection/"), "/connexion/?next=/prospection/")
         self.assertContains(self.client.get("/connexion/"), "Se connecter")
         r = self.client.post("/connexion/", {"username": "julie", "password": "x"})
-        self.assertRedirects(r, "/prospection/")
-        self.assertRedirects(self.client.get("/"), "/prospection/", fetch_redirect_response=False)
+        self.assertRedirects(r, "/suivi/pilotage/")
+        self.assertRedirects(self.client.get("/"), "/suivi/pilotage/", fetch_redirect_response=False)
 
     def test_catalogue_d_exemple_puis_reel(self):
         from .models import Prestation
@@ -2403,3 +2403,15 @@ class AnnulationArreteLaSequence(TestCase):
         importlib.import_module("prospection.migrations.0040_inscriptions_annulees").appliquer(_apps, None)
         self.ins.refresh_from_db()
         self.assertEqual(self.ins.statut, "arretee")
+
+
+class AccueilPilotage(TestCase):
+    def test_accueil_et_premier_lien_du_menu(self):
+        from django.contrib.auth.models import User
+        u = User.objects.create_user("steven", password="x")
+        r = self.client.post("/connexion/", {"username": "steven", "password": "x"})
+        self.assertRedirects(r, reverse("suivi:pilotage"))
+        from .menu import MENU
+        self.assertEqual(MENU[0][4][0][0], "suivi:pilotage")
+        self.client.force_login(u)
+        self.assertContains(self.client.get(reverse("suivi:pilotage")), "Pilotage, page d'accueil")
