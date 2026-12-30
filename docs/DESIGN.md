@@ -58,6 +58,7 @@ Le sombre est défini deux fois (préférence système et `data-theme="dark"`) :
 | Menu latéral | `prospection/menu.py` (groupes, pages, icônes, badges) affiché par `{% menu_lateral %}` ; groupes `.ng` repliables (`.ng-t[aria-expanded]`), page active `aria-current="page"` + liseré d'accent | Toute nouvelle page s'ajoute dans `menu.py`, jamais dans le gabarit |
 | Accroche de pilotage | `.pl-hero` : phrase `.pl-titre` (faits du tableau), suite, une action principale, preuves `.pl-preuve` | En tête d'un tableau de bord |
 | Entonnoir | `ol.pl-marches` : quatre marches, nombre, libellé, taux depuis la marche précédente | Appel → RDV → devis → signature |
+| Graphiques de pilotage | `pilotage._graphes` : 12 semaines (`pilotage.semaines`), petits multiples `.pl-multi` quand deux mesures n'ont pas la même échelle (appels et RDV), jamais deux axes ; `serie_temporelle(..., unite="nb")` pour des comptages ; barres d'entonnoir `.pl-barre` ; pile à échoir / en retard `.pl-pile` ; courbe `.pl-spark` ; anneau de reconquête `.pl-anneau`. Les widgets de Chiffres (`w/mensuel`, `w/objectif`, `w/pipeline`) sont réutilisés tels quels. |
 | Graphique | `{% include "suivi/_graphe.html" with g=… %}`, données par `services/graphiques.py` (`serie_temporelle`, `anneau`, `barres_horizontales`) | Barres, courbes, aires : un seul axe, info-bulle au survol, tableau des valeurs |
 
 ## 5. Mise en page

@@ -883,3 +883,34 @@ class TableauDeBordPilotage(TestCase):
         noms = [p[0] for _, _, _, _, pages in MENU for p in pages]
         self.assertEqual(len(noms), len(set(noms)))
         self.assertIn('aria-expanded="true" aria-controls="ng-quotidien"', rep.content.decode())
+
+
+class GraphiquesPilotage(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user("steven", password="x", first_name="Steven")
+        self.client.force_login(self.u)
+
+    def test_semaines_et_graphiques(self):
+        from decimal import Decimal
+        from .services import pilotage
+        j = timezone.localdate()
+        c = Compte.objects.create(nom="Mairie de Cergy", ville="Cergy")
+        Affaire.objects.create(compte=c, intitule="SST", montant=Decimal(5000), devis_montant=Decimal(5000), etape="devis", devis_date=j)
+        Affaire.objects.create(compte=c, intitule="MAC SST", montant=Decimal(3000), etape="gagnee", close_le=j, responsable=self.u)
+        for _ in range(3):
+            Activite.objects.create(compte=c, type="appel", texte="Appel : pas de réponse", utilisateur=self.u)
+        h = pilotage.semaines(j)
+        self.assertEqual(len(h["libelles"]), 12)
+        self.assertEqual((h["appels"][-1], h["devis"][-1], h["signe"][-1], h["montant_devis"][-1]), (3, 1, 3000.0, 5000.0))
+        t = pilotage.tableau_complet(j)
+        self.assertEqual(t["g"]["appels"]["unite"], "nb")
+        self.assertEqual(t["entonnoir"][0]["pct"], 100)
+        rep = self.client.get(reverse("suivi:pilotage"))
+        for texte in ("Appels et RDV, 12 semaines", "Devis envoyés et signé, 12 semaines", "Facturé par mois", "Chaque mois face au budget",
+                      "Affaires en cours par étape", "Signé sur 12 semaines", "Appels notés"):
+            self.assertContains(rep, texte)
+
+    def test_ecran_vide_sans_erreur(self):
+        rep = self.client.get(reverse("suivi:pilotage"))
+        self.assertContains(rep, "Aucun appel noté sur 12 semaines")
+        self.assertContains(rep, "Aucun devis ni signature sur 12 semaines")

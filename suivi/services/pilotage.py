@@ -137,6 +137,87 @@ def tableau(jour: date | None = None) -> dict:
     }
 
 
+def semaines(jour: date, n: int = 12) -> dict:
+    """Les n dernières semaines (lundi à dimanche, la semaine en cours comprise) : appels, RDV, devis, signé.
+    Mêmes règles de comptage que activite.compteurs, pour toute l'équipe."""
+    from django.db.models import Q
+    from prospection.models import Activite
+    lundis = [activite.debut_semaine(jour) - timedelta(weeks=n - 1 - i) for i in range(n)]
+    fin = lundis[-1] + timedelta(days=7)
+    acts = list(Activite.objects.filter(cree_le__gte=activite._depuis(lundis[0]))
+                .filter(Q(type="appel") | Q(type="statut", texte__endswith="RDV fixé")).values("type", "texte", "cree_le", "compte_id"))
+    devis = list(Affaire.objects.filter(devis_date__gte=lundis[0], devis_date__lt=fin).values("devis_date", "devis_montant", "montant"))
+    signes = list(Affaire.objects.filter(etape="gagnee", close_le__gte=lundis[0], close_le__lt=fin).values("close_le", "montant"))
+
+    def rang(d) -> int:
+        d = timezone.localtime(d).date() if hasattr(d, "hour") else d
+        return min(max((d - lundis[0]).days // 7, 0), n - 1)
+
+    appels, rdv, nb_devis, mt_devis, signe = [0] * n, [set() for _ in range(n)], [0] * n, [0.0] * n, [0.0] * n
+    for x in acts:
+        i = rang(x["cree_le"])
+        if x["type"] == "appel":
+            appels[i] += 1
+            if x["texte"].startswith("Appel : rendez-vous fixé"):
+                rdv[i].add(x["compte_id"])
+        else:
+            rdv[i].add(x["compte_id"])
+    for x in devis:
+        i = rang(x["devis_date"])
+        nb_devis[i] += 1
+        mt_devis[i] += float(x["devis_montant"] or x["montant"] or 0)
+    for x in signes:
+        signe[rang(x["close_le"])] += float(x["montant"] or 0)
+    return {"lundis": lundis, "libelles": [f"{l:%d/%m}" for l in lundis], "appels": appels, "rdv": [len(r) for r in rdv],
+            "devis": nb_devis, "montant_devis": mt_devis, "signe": signe}
+
+
+def _graphes(jour: date, t: dict) -> dict:
+    """Graphiques de l'écran : tendances sur 12 semaines, entonnoir proportionnel, encaissements, reconquête."""
+    from . import chiffres as ch, graphiques, tableau_bord
+    h = semaines(jour)
+    g = {"h": h}
+    # Deux petits graphiques plutôt qu'un : les RDV (quelques-uns) seraient écrasés par l'échelle des appels.
+    g["appels"] = graphiques.serie_temporelle(h["libelles"], [{"cle": "ap", "nom": "Appels notés", "forme": "barre", "valeurs": h["appels"]}],
+                                              courant=len(h["libelles"]) - 1, unite="nb")
+    g["rdv"] = graphiques.serie_temporelle(h["libelles"], [{"cle": "rdv", "nom": "RDV fixés", "forme": "barre", "valeurs": h["rdv"]}],
+                                           courant=len(h["libelles"]) - 1, unite="nb")
+    g["activite"] = {"vide": not any(h["appels"]) and not any(h["rdv"]), "appels": sum(h["appels"]), "rdv": sum(h["rdv"]),
+                     "taux": _taux(sum(h["rdv"]), sum(h["appels"]))}
+    g["ventes"] = graphiques.serie_temporelle(h["libelles"], [
+        {"cle": "r", "nom": "Signé", "forme": "barre", "valeurs": h["signe"]},
+        {"cle": "dv", "nom": "Devis envoyés", "forme": "ligne", "valeurs": h["montant_devis"]},
+    ], courant=len(h["libelles"]) - 1)
+    g["ventes"]["vide"] = not any(h["signe"]) and not any(h["montant_devis"])
+    g["signe_tendance"] = graphiques.tendance(h["signe"])
+    g["signe_12"] = sum(h["signe"])
+    haut = max([m["n"] for m in t["entonnoir"]] + [1])
+    for m in t["entonnoir"]:
+        m["pct"] = m["n"] / haut * 100
+    tot = t["totaux"]
+    a_echoir = float(tot["a_encaisser"] - tot["en_retard"])
+    base = float(tot["a_encaisser"]) or 1.0
+    g["encaisser"] = {"echoir": a_echoir, "retard": float(tot["en_retard"]), "p_echoir": a_echoir / base * 100,
+                      "p_retard": float(tot["en_retard"]) / base * 100}
+    tch = ch.tableau(jour.year, jour.month, "mois", "budget", "", jour)
+    g["ch"] = tch
+    g["objectif"] = {"g": tableau_bord.donnees({"id": "objectif", "options": {}}, tch, jour)}
+    opt = {"forme": "barre", "n1": "oui", "budget": "oui"}
+    g["mensuel"] = {"g": tableau_bord.donnees({"id": "mensuel", "options": opt}, tch, jour), "options": opt}
+    g["pipeline"] = {"g": tableau_bord.donnees({"id": "pipeline", "options": {}}, tch, jour)}
+    return g
+
+
+def _anneau_reconquete(rq: dict) -> dict:
+    from . import graphiques
+    e = rq["etats"]
+    parts = [{"txt": "À relancer", "v": e["a_relancer"], "slot": 1}, {"txt": "Contactés", "v": e["contacte"], "slot": 2},
+             {"txt": "RDV ou devis", "v": e["rdv"] + e["devis"], "slot": 3}, {"txt": "Signés", "v": e["signe"], "slot": 4},
+             {"txt": "Plus tard ou perdus", "v": e["plus_tard"] + e["perdu"], "slot": 5}]
+    parts = [p for p in parts if p["v"]]
+    return graphiques.anneau(parts)
+
+
 def tableau_complet(jour: date | None = None) -> dict:
     """Tableau de l'écran Pilotage : tableau() plus l'accroche, l'entonnoir, les affaires à pousser, l'équipe et les objections."""
     from . import objections, reconquete
@@ -150,7 +231,8 @@ def tableau_complet(jour: date | None = None) -> dict:
     from ..models import Reconquete
     rq = reconquete.synthese(reconquete.lignes(jour)) if Reconquete.objects.exists() else None
     t["reconquete"] = rq and {"total": rq["actifs"], "contactes": rq["contactes"], "rdv": rq["rdv"], "signes": rq["signes"],
-                              "nb_prio": rq["nb_prio"], "part": _taux(rq["contactes"], rq["actifs"]) or 0}
+                              "nb_prio": rq["nb_prio"], "part": _taux(rq["contactes"], rq["actifs"]) or 0, "anneau": _anneau_reconquete(rq)}
+    t["g"] = _graphes(jour, t)
     t["budget_part"] = min(t["taux_budget"], 100) if t["taux_budget"] is not None else None
     t["resume"] = resume_texte(jour, t)
     return t

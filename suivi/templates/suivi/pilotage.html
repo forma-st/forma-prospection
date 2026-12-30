@@ -18,13 +18,19 @@
     </div>
   </div>
   <dl class="pl-preuve">
-    <div><dt>Facturé {{ aujourd_hui.year }}</dt><dd><span class="pl-v">{{ t.facture_annee|keur }}</span>
-      {% if t.budget_part is not None %}<span class="jauge" role="img" aria-label="{{ t.taux_budget }} % du budget annuel"><i style="width:{{ t.budget_part }}%"></i></span>
-        <span class="small muted">{{ t.taux_budget }} % du budget annuel</span>
-      {% else %}<a class="small" href="{% url 'suivi:reglages' %}">Saisir le budget annuel</a>{% endif %}</dd></div>
-    <div><dt>Signé cette semaine</dt><dd><span class="pl-v">{{ t.semaine.signe|keur }}</span></dd></div>
+    <div><dt>Facturé {{ aujourd_hui.year }}</dt><dd>
+      {% with o=t.g.objectif.g %}{% if o and not o.vide %}<span class="pl-v">{{ o.fait|keur }} <span class="small muted">sur {{ o.budget|keur }}</span></span>
+        <span class="jauge grande" role="img" aria-label="{{ o.pct }} % du budget annuel facturé ; rythme attendu à date {{ o.rythme|floatformat:0 }} %"><i style="width:{{ o.barre|pc }}%"></i><b class="repere" style="left:{{ o.rythme|pc }}%"></b></span>
+        <span class="small {% if o.avance %}up{% else %}dn{% endif %}">{{ o.pct }} % du budget, {% if o.avance %}en avance{% else %}en retard{% endif %} sur le rythme attendu ({{ o.rythme|floatformat:0 }} %, trait)</span>
+      {% else %}<span class="pl-v">{{ t.facture_annee|keur }}</span><a class="small" href="{% url 'suivi:reglages' %}">Saisir le budget annuel</a>{% endif %}{% endwith %}</dd></div>
+    <div><dt>Signé sur 12 semaines</dt><dd><span class="pl-v">{{ t.g.signe_12|keur }} <span class="small muted">dont {{ t.semaine.signe|keur }} cette semaine</span></span>
+      {% if t.g.signe_tendance %}<svg class="pl-spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Signé par semaine, sur 12 semaines">
+        <path class="aire" d="{{ t.g.signe_tendance.aire }}"/><path class="trait" d="{{ t.g.signe_tendance.d }}" vector-effect="non-scaling-stroke"/></svg>{% endif %}</dd></div>
     <div><dt>À encaisser</dt><dd><span class="pl-v">{{ t.totaux.a_encaisser|keur }}</span>
-      {% if t.totaux.en_retard %}<a class="small dn" href="{% url 'suivi:impayes' %}">dont {{ t.totaux.en_retard|keur }} en retard</a>{% endif %}</dd></div>
+      {% if t.totaux.a_encaisser %}<span class="pl-pile" role="img" aria-label="{{ t.g.encaisser.echoir|euros:0 }} à échoir, {{ t.totaux.en_retard|euros:0 }} en retard">
+        <i class="echoir" style="width:{{ t.g.encaisser.p_echoir|pc }}%"></i><i class="retard" style="width:{{ t.g.encaisser.p_retard|pc }}%"></i></span>
+      <span class="pl-pile-l small"><span><i class="echoir"></i>À échoir {{ t.g.encaisser.echoir|keur }}</span>{% if t.totaux.en_retard %}<a class="dn" href="{% url 'suivi:impayes' %}"><i class="retard"></i>En retard {{ t.totaux.en_retard|keur }}</a>{% endif %}</span>
+      {% else %}<span class="small muted">Rien à encaisser.</span>{% endif %}</dd></div>
   </dl>
 </section>
 
@@ -33,11 +39,25 @@
   <div class="row between"><h2 id="pl-flux-t">De l'appel à la signature, cette semaine</h2><a class="small" href="{% url 'suivi:equipe' %}">Détail par personne</a></div>
   <ol class="pl-marches">{% for m in t.entonnoir %}
     <li><span class="pl-n">{{ m.n }}</span><span class="pl-lib">{{ m.libelle }}</span>
+      <span class="pl-barre" aria-hidden="true"><i style="width:{{ m.pct|pc }}%"></i></span>
       {% if m.montant %}<span class="pl-montant">{{ m.montant }}</span>{% endif %}
       {% if not forloop.first %}<span class="pl-taux">{% if m.taux is not None %}{{ m.taux }} % de l'étape précédente{% else %}Pas encore de base{% endif %}</span>{% endif %}</li>
   {% endfor %}</ol>
   {% if not t.entonnoir.0.n %}<p class="small muted pl-aide">Notez vos appels depuis Ma journée ou une fiche : l'entonnoir se remplit au fil de la semaine.</p>{% endif %}
 </section>
+
+{# 2 bis. Tendances #}
+<div class="grid g2e pl-tend">
+  <section class="card" aria-labelledby="t-act"><h2 id="t-act">Appels et RDV, 12 semaines</h2>
+    {% if t.g.activite.vide %}<p class="w-vide">Aucun appel noté sur 12 semaines. Notez vos appels depuis Ma journée.</p>
+    {% else %}<p class="small muted pl-intro">{{ t.g.activite.appels }} appels, {{ t.g.activite.rdv }} RDV{% if t.g.activite.taux is not None %} : {{ t.g.activite.taux }} RDV pour 100 appels{% endif %}.</p>
+      <div class="pl-multi"><h3>Appels notés</h3>{% include "suivi/_graphe.html" with g=t.g.appels %}
+        <h3>RDV fixés</h3>{% include "suivi/_graphe.html" with g=t.g.rdv %}</div>
+      <p class="w-note">Chaque graphique a sa propre échelle. La dernière semaine, hachurée, est en cours.</p>{% endif %}</section>
+  <section class="card" aria-labelledby="t-ven"><h2 id="t-ven">Devis envoyés et signé, 12 semaines</h2>
+    {% if t.g.ventes.vide %}<p class="w-vide">Aucun devis ni signature sur 12 semaines.</p>
+    {% else %}{% include "suivi/_graphe.html" with g=t.g.ventes %}<p class="w-note">Montants HT. La dernière semaine est en cours.</p>{% endif %}</section>
+</div>
 
 {# 3. Sur quoi agir #}
 <div class="grid g2">
@@ -58,6 +78,18 @@
   </section>
 </div>
 
+{# 3 bis. L'année et le pipeline #}
+<div class="grid g2 pl-annee">
+  <section class="card" aria-labelledby="t-mens"><h2 id="t-mens">Facturé par mois, {{ aujourd_hui.year }}</h2>
+    {% include "suivi/w/mensuel.html" with w=t.g.mensuel t=t.g.ch %}</section>
+  <div class="grid" style="align-content:start">
+    <section class="card" aria-labelledby="t-obj-an"><h2 id="t-obj-an">Chaque mois face au budget</h2>
+      {% include "suivi/w/objectif.html" with w=t.g.objectif t=t.g.ch %}</section>
+    <section class="card" aria-labelledby="t-pipe"><h2 id="t-pipe">Affaires en cours par étape</h2>
+      {% include "suivi/w/pipeline.html" with w=t.g.pipeline t=t.g.ch %}</section>
+  </div>
+</div>
+
 {# 4. L'équipe, les objections, la reconquête #}
 <div class="grid g3 pl-bas">
   <section class="card" aria-labelledby="t-eq"><h2 id="t-eq">L'équipe cette semaine</h2>
@@ -70,9 +102,13 @@
     {% else %}<p class="muted small">Aucune objection notée sur 7 jours. Notez-les d'un clic après un appel : elles servent au jeu de rôle du vendredi.</p>{% endif %}
   </section>
   <section class="card" aria-labelledby="t-rq"><div class="row between"><h2 id="t-rq">Reconquête</h2><a class="small" href="{% url 'suivi:reconquete' %}">Ouvrir</a></div>
-    {% if t.reconquete %}<p class="pl-v">{{ t.reconquete.contactes }} <span class="small muted">contactés sur {{ t.reconquete.total }}</span></p>
-      <span class="jauge" role="img" aria-label="{{ t.reconquete.part }} % des anciens clients et devis contactés"><i style="width:{{ t.reconquete.part }}%"></i></span>
-      <dl class="kv pl-kv"><dt>RDV ou devis</dt><dd>{{ t.reconquete.rdv }}</dd><dt>Signés</dt><dd>{{ t.reconquete.signes }}</dd><dt>Prioritaires à relancer</dt><dd>{{ t.reconquete.nb_prio }}</dd></dl>
+    {% if t.reconquete %}{% with g=t.reconquete.anneau %}<div class="pl-anneau">
+      <svg viewBox="0 0 42 42" class="anneau" role="img" aria-label="{% for a in g.arcs %}{{ a.txt }} {{ a.v }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+        <circle cx="21" cy="21" r="15.915" class="anneau-fond"/>
+        {% for a in g.arcs %}<circle cx="21" cy="21" r="15.915" class="arc s{{ a.slot }}" stroke-dasharray="{{ a.trace|pc }} 100" stroke-dashoffset="-{{ a.debut|pc }}" transform="rotate(-90 21 21)"><title>{{ a.txt }} : {{ a.v }}</title></circle>{% endfor %}
+        <text x="21" y="20.5" class="anneau-v">{{ t.reconquete.part }} %</text><text x="21" y="25.5" class="anneau-l">contactés</text></svg>
+      <ul class="w-leg-v pl-leg">{% for a in g.arcs %}<li><i class="s{{ a.slot }}"></i><span>{{ a.txt }}</span><b>{{ a.v }}</b><span class="muted">{{ a.part|floatformat:0 }} %</span></li>{% endfor %}</ul></div>{% endwith %}
+      <p class="small muted pl-intro" style="margin-top:8px">{{ t.reconquete.nb_prio }} prioritaire{{ t.reconquete.nb_prio|pluralize }} à relancer, sur {{ t.reconquete.total }} fiches.</p>
     {% else %}<p class="muted small">Importez le fichier des anciens clients pour suivre leurs relances ici.</p><a class="btn sm sec" href="{% url 'suivi:reconquete' %}">Importer le fichier</a>{% endif %}
   </section>
 </div>

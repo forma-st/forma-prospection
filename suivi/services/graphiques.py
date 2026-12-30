@@ -25,7 +25,7 @@ def graduations(vmin: float, vmax: float, n: int = 4) -> list[float]:
     return [round(bas + i * pas, 6) for i in range(int(round((haut - bas) / pas)) + 1)]
 
 
-def serie_temporelle(libelles: list[str], series: list[dict], courant: int | None = None) -> dict:
+def serie_temporelle(libelles: list[str], series: list[dict], courant: int | None = None, unite: str = "eur") -> dict:
     """Barres groupées, lignes et aires sur un même axe (une seule échelle, jamais deux).
 
     series : [{"cle", "nom", "valeurs": [nombre ou None], "forme": "barre" | "ligne" | "aire" | "pointille"}]
@@ -43,7 +43,7 @@ def serie_temporelle(libelles: list[str], series: list[dict], courant: int | Non
     barres_series = [s for s in series if s["forme"] == "barre"]
     nb = len(barres_series) or 1
     largeur_groupe = 100 / n * 0.64
-    sortie = {"courant": courant, "libelles": [{"txt": l, "x": (i + 0.5) / n * 100, "courant": i == courant} for i, l in enumerate(libelles)],
+    sortie = {"unite": unite, "courant": courant, "libelles": [{"txt": l, "x": (i + 0.5) / n * 100, "courant": i == courant} for i, l in enumerate(libelles)],
               "ticks": [{"v": t, "y": y(t)} for t in ticks], "zero": zero, "barres": [], "lignes": [], "points": [], "colonnes": []}
     for k, s in enumerate(barres_series):
         for i, v in enumerate(s["valeurs"]):
