@@ -99,6 +99,21 @@ def arreter(contact: Contact, motif: str) -> int:
     return n
 
 
+def annuler_message(m: Message, utilisateur=None) -> bool:
+    """E-mail annulé dans Messagerie : la séquence s'arrête pour ce contact, sinon les relances partiraient quand même
+    et le contact resterait « déjà dans une séquence en cours ». Renvoie True si une séquence a été arrêtée."""
+    Message.objects.filter(pk=m.pk).update(statut="annule")
+    ins = m.inscription
+    if not ins or ins.statut not in ("active", "pause"):
+        return False
+    ins.statut, ins.motif_arret = "arretee", "E-mail annulé dans Messagerie"
+    ins.save(update_fields=["statut", "motif_arret"])
+    ins.messages.filter(statut__in=["a_valider", "programme"]).update(statut="annule", erreur="Séquence arrêtée : e-mail annulé")
+    Activite.objects.create(compte=ins.contact.compte, contact=ins.contact, type="statut", utilisateur=utilisateur,
+                            texte=f"E-mail annulé : séquence « {ins.sequence.nom} » arrêtée pour {ins.contact}.")
+    return True
+
+
 def mettre_en_pause(contact: Contact, jusqu_au) -> int:
     return Inscription.objects.filter(contact=contact, statut="active").update(statut="pause", prochaine_le=jusqu_au)
 

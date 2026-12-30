@@ -2371,3 +2371,35 @@ class RappelSequencesExistantes(TestCase):
         mig.appliquer(_apps, None)
         self.assertIn("Pour rappel :", a.etapes.first().corps)
         self.assertNotIn("Code du travail", b.etapes.first().corps)
+
+
+class AnnulationArreteLaSequence(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from .models import EtapeSequence, Inscription, Message, Sequence
+        self.u = User.objects.create_user("m", password="x")
+        self.client.force_login(self.u)
+        c = Compte.objects.create(nom="Ehpad Annulé", ville="Lyon", statut="À contacter")
+        self.k = Contact.objects.create(compte=c, nom="Martin", prenom="Claire", email="c.martin@annule.fr")
+        self.s = Sequence.objects.create(nom="Test")
+        EtapeSequence.objects.create(sequence=self.s, ordre=1, type="email", objet="A", corps="{salutation}\n\nA ?")
+        EtapeSequence.objects.create(sequence=self.s, ordre=2, type="email", delai_jours=3, objet="B", corps="{salutation}\n\nB ?")
+        self.ins = Inscription.objects.create(sequence=self.s, contact=self.k, etape_suivante=2)
+        self.m = Message.objects.create(compte=c, contact=self.k, inscription=self.ins, destinataire=self.k.email, objet="A", corps="A", statut="a_valider")
+
+    def test_annuler_dans_messagerie(self):
+        from .services import sequences
+        rep = self.client.post(reverse("prospection:messagerie"), {"action": "annuler", "message_id": self.m.pk}, follow=True)
+        self.assertContains(rep, "La séquence est arrêtée pour ce contact")
+        self.ins.refresh_from_db()
+        self.assertEqual(self.ins.statut, "arretee")
+        self.assertTrue(sequences.inscrire(self.s, self.k))  # réinscription possible
+
+    def test_migration_nettoie_les_anciennes(self):
+        import importlib
+        from django.apps import apps as _apps
+        self.m.statut = "annule"
+        self.m.save()
+        importlib.import_module("prospection.migrations.0040_inscriptions_annulees").appliquer(_apps, None)
+        self.ins.refresh_from_db()
+        self.assertEqual(self.ins.statut, "arretee")

@@ -261,9 +261,10 @@ def messagerie_page(request):
         elif a in ("valider", "annuler", "envoyer"):
             m = get_object_or_404(Message, pk=request.POST.get("message_id"), sens="sortant")
             if a == "annuler":
-                m.statut = "annule"
-                m.save(update_fields=["statut"])
-                messages.success(request, "Message annulé.")
+                from .services import sequences as _seq
+                arretee = _seq.annuler_message(m, request.user)
+                messages.success(request, "Message annulé." + (" La séquence est arrêtée pour ce contact : vous pouvez l'inscrire dans une autre."
+                                                               if arretee else ""))
             else:
                 if request.POST.get("objet"):
                     m.objet = request.POST["objet"]

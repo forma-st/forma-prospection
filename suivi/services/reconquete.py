@@ -573,7 +573,7 @@ def inscrire(rs: list[Reconquete], utilisateur=None, ton: str = "courtois") -> t
         try:
             sequences.inscrire(s, k, utilisateur)
         except sequences.InscriptionImpossible as e:
-            refus.append(str(e))
+            refus.append(str(e) if r.compte.nom in str(e) else f"{r.compte.nom} : {e}")
             continue
         n += 1
         if r.etat == "a_relancer":
