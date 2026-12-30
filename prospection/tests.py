@@ -2298,3 +2298,25 @@ class PlusieursAdressesParCellule(TestCase):
         imports.appliquer(imp)
         self.assertEqual(set(Compte.objects.get(nom="Ehpad Les Roses").contacts.values_list("email", flat=True)), {"c.martin@roses.fr", "p.durand@roses.fr"})
         self.assertEqual(set(Compte.objects.get(nom="Mairie De X").contacts.values_list("email", flat=True)), {"accueil@mairie-x.fr", "direction@mairie-x.fr"})
+
+
+class FormulationFormateurs(TestCase):
+    def test_jamais_tous_sapeurs_pompiers(self):
+        """Tous les formateurs ne sont pas sapeurs-pompiers : aucun texte ne doit le laisser entendre."""
+        import re as _re
+        from .models import ProfilEntreprise
+        from .services import modeles_sequences, redaction, posts_ia
+        from suivi.services import reconquete
+        textes = [redaction.PREUVE, redaction.REGLES_IA, ProfilEntreprise().points_forts, str(posts_ia.__dict__)]
+        textes += [c for _, _, _, _, etapes in modeles_sequences.MODELES for _, _, _, _, c, _ in etapes]
+        textes += [t for m in reconquete.TEXTES.values() for v in m.values() for t in v]
+        for t in textes:
+            for m in _re.finditer(r"sapeurs-pompiers", t):
+                avant = t[max(0, m.start() - 40):m.start()]
+                self.assertTrue("dont des" in avant or "(dont des" in avant or "jamais que tous" in avant, avant)
+
+    def test_correction_des_textes_enregistres(self):
+        from .formulations import corriger
+        self.assertEqual(corriger("Nos formateurs sont sapeurs-pompiers."),
+                         "Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.")
+        self.assertEqual(corriger("Texte retouché à la main."), "Texte retouché à la main.")

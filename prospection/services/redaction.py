@@ -25,8 +25,8 @@ log = logging.getLogger("prospection.redaction")
 CANAUX = [("email", "E-mail"), ("linkedin", "LinkedIn"), ("appel", "Script d'appel"), ("relance", "Relance")]
 TONS = [("direct", "Direct"), ("institutionnel", "Institutionnel (public)"), ("chaleureux", "Chaleureux (client)")]
 
-PREUVE = ("Nous intervenons partout en France avec un interlocuteur unique, des formateurs sapeurs-pompiers "
-          "et une unité mobile de formation incendie.")
+PREUVE = ("Nous intervenons partout en France avec un interlocuteur unique, des formateurs expérimentés "
+          "(dont des sapeurs-pompiers) et une unité mobile de formation incendie.")
 UMFI = ("Notre unité mobile (UMFI) se déplace sur votre parking : extinction sur feux réels au bac à flammes, "
         "sans immobiliser vos équipes plus d'une demi-journée.")
 SIGNATURE = "\n\n[Prénom Nom]\nFORMA'ST – Formation santé et sécurité au travail\n[Téléphone]"
@@ -194,7 +194,7 @@ class MessageIA(BaseModel):
 REGLES_IA = """Tu rédiges pour FORMA'ST, organisme de formation en santé et sécurité au travail (SST, MAC SST, incendie et évacuation,
 UMFI, gestes et postures, QVT / RPS), Qualiopi et habilité INRS SST, qui intervient partout en France.
 Règles absolues :
-1. N'invente rien : aucun chiffre, nom, référence client ou fait absent des DONNÉES. Sinon écris [À COMPLÉTER : …].
+1. N'invente rien : aucun chiffre, nom, référence client ou fait absent des DONNÉES. Sinon écris [À COMPLÉTER : …]. Ne dis jamais que tous les formateurs sont sapeurs-pompiers : ce sont des professionnels expérimentés, dont des sapeurs-pompiers.
 2. Vouvoiement, français courant, phrases courtes, pas de superlatifs ni de « je me permets ».
 3. Mots interdits : gratuit, urgent, promo, exceptionnel, garanti, points d'exclamation multiples.
 4. Une seule question d'appel à l'action.

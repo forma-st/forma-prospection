@@ -1,7 +1,7 @@
 """Bibliothèque de séquences prêtes à l'emploi, création par l'IA, aperçu et contrôle des variables.
 
 Les modèles ne citent que des faits du profil FORMA'ST (SST et MAC SST, incendie et évacuation, gestes et postures,
-UMFI, formateurs sapeurs-pompiers). Ils sont copiés dans une séquence que vous modifiez librement.
+UMFI, formateurs expérimentés dont des sapeurs-pompiers). Ils sont copiés dans une séquence que vous modifiez librement.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ MODELES = [
          ("email", 0, "email", "Évacuation et premiers secours dans votre structure", _e("""
 Dans une crèche, l'évacuation ne ressemble à aucune autre : des enfants qui ne marchent pas encore, des siestes, une équipe réduite en début et en fin de journée.
 
-FORMA'ST forme vos équipes à l'incendie et à l'évacuation, au secourisme (SST et recyclage MAC SST) et aux gestes et postures, utiles quand on porte des enfants toute la journée. Nos formateurs sont sapeurs-pompiers.
+FORMA'ST forme vos équipes à l'incendie et à l'évacuation, au secourisme (SST et recyclage MAC SST) et aux gestes et postures, utiles quand on porte des enfants toute la journée. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.
 
 Seriez-vous d'accord pour un échange de 15 minutes ?""")),
          ("appel", 3, "", "", "", "Appeler la direction : dernier exercice d'évacuation, nombre de SST, douleurs de dos dans l'équipe"),
@@ -50,7 +50,7 @@ Est-ce le bon moment, ou préférez-vous que je vous recontacte plus tard ?"""))
         ("email", 0, "email", "Sécurité incendie et secourisme de vos équipes", _e("""
 Dans un hôtel ou un restaurant, un départ de feu arrive souvent en cuisine, et une évacuation peut avoir lieu la nuit avec du public. Les équipes changent vite, surtout en saison.
 
-FORMA'ST forme à l'incendie et à l'évacuation, au secourisme (SST et MAC SST) et aux gestes et postures. Notre unité mobile se déplace pour des exercices sur feux réels. Nos formateurs sont sapeurs-pompiers.
+FORMA'ST forme à l'incendie et à l'évacuation, au secourisme (SST et MAC SST) et aux gestes et postures. Notre unité mobile se déplace pour des exercices sur feux réels. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.
 
 Pouvons-nous en parler 15 minutes, avant votre prochaine saison ?""")),
         ("appel", 3, "", "", "", "Appeler : effectif en saison, dernier exercice, SST en poste le soir"),
@@ -63,7 +63,7 @@ Sinon, je peux vous proposer des dates avant l'arrivée des saisonniers.""")),
         ("email", 0, "email", "Vos saisonniers formés avant l'ouverture", _e("""
 Chaque printemps, vous accueillez de nouvelles recrues : animation, accueil, entretien, restauration. Le Code du travail demande de former chaque nouvel embauché à la sécurité (article L4141-2). Avec des familles sur le site, savoir donner l'alerte, évacuer et porter les premiers secours compte dès le premier jour.
 
-FORMA'ST forme sur votre site, avant l'ouverture : évacuation et manipulation des extincteurs, secourisme (SST), gestes et postures. Nos formateurs sont sapeurs-pompiers.
+FORMA'ST forme sur votre site, avant l'ouverture : évacuation et manipulation des extincteurs, secourisme (SST), gestes et postures. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.
 
 Quand arrivent vos saisonniers cette année ? Je peux vous proposer une date juste après.""")),
         ("appel", 3, "", "", "", "Appeler : date d'ouverture, nombre de saisonniers, SST en poste, dernier exercice d'évacuation"),
@@ -80,7 +80,7 @@ Sinon, un simple « oui » en réponse et je vous rappelle pour fixer une date."
         ("email", 0, "email", "Manutention et secourisme sur votre site", _e("""
 Sur un site logistique, les ports de charge et les gestes répétés pèsent sur les équipes. Les équipes postées ont aussi besoin d'un SST présent à chaque poste.
 
-FORMA'ST forme aux gestes et postures, au secourisme (SST et MAC SST) et à l'incendie. Nos formateurs sont sapeurs-pompiers et interviennent sur votre site, par petits groupes.
+FORMA'ST forme aux gestes et postures, au secourisme (SST et MAC SST) et à l'incendie. Nos formateurs, professionnels expérimentés de la sécurité dont des sapeurs-pompiers, interviennent sur votre site, par petits groupes.
 
 Seriez-vous d'accord pour un échange de 15 minutes ?""")),
         ("appel", 3, "", "", "", "Appeler le responsable de site ou QSE : effectif par équipe, SST par poste, recyclages à venir"),
@@ -94,7 +94,7 @@ Est-ce le bon moment pour en parler ?""")),
         ("email", 0, "email", "Équipiers incendie et SST de votre site", _e("""
 Sur un site industriel, vos équipiers doivent savoir intervenir vite sur un départ de feu, et vos SST réagir à un accident.
 
-FORMA'ST forme à l'incendie et à l'évacuation, avec une unité mobile qui se déplace sur votre site pour des exercices sur feux réels, au secourisme (SST et MAC SST) et aux gestes et postures. Nos formateurs sont sapeurs-pompiers.
+FORMA'ST forme à l'incendie et à l'évacuation, avec une unité mobile qui se déplace sur votre site pour des exercices sur feux réels, au secourisme (SST et MAC SST) et aux gestes et postures. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.
 
 Pouvons-nous en parler 15 minutes ?""")),
         ("appel", 3, "", "", "", "Appeler le responsable HSE : équipiers formés, date du dernier exercice, recyclages SST"),
@@ -107,7 +107,7 @@ Souhaitez-vous que je vous propose des dates ?""")),
         ("email", 0, "email", "Secourisme et gestes et postures pour vos chantiers", _e("""
 Sur un chantier, les secours mettent du temps à arriver. Un sauveteur secouriste du travail dans chaque équipe fait la différence.
 
-FORMA'ST forme au secourisme (SST et recyclage MAC SST), aux gestes et postures et à l'incendie. Nos formateurs sont sapeurs-pompiers. Nous adaptons les dates à vos plannings de chantier.
+FORMA'ST forme au secourisme (SST et recyclage MAC SST), aux gestes et postures et à l'incendie. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers. Nous adaptons les dates à vos plannings de chantier.
 
 Seriez-vous d'accord pour un échange de 15 minutes ?""")),
         ("appel", 3, "", "", "", "Appeler : nombre d'équipes, SST par équipe, recyclages à prévoir"),
@@ -133,7 +133,7 @@ Est-ce le bon moment pour en parler ?""")),
         ("email", 0, "email", "Formations sécurité de vos agents", _e("""
 Vos agents travaillent dans des lieux très différents : écoles, équipements sportifs, services techniques. Chacun doit savoir réagir à un accident et évacuer un bâtiment.
 
-FORMA'ST forme au secourisme (SST et MAC SST), à l'incendie et à l'évacuation et aux gestes et postures. Nos formateurs sont sapeurs-pompiers. Nous répondons aussi aux consultations publiques.
+FORMA'ST forme au secourisme (SST et MAC SST), à l'incendie et à l'évacuation et aux gestes et postures. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers. Nous répondons aussi aux consultations publiques.
 
 Seriez-vous d'accord pour un échange de 15 minutes ?""")),
         ("appel", 4, "", "", "", "Appeler le service RH ou prévention : plan de formation, calendrier budgétaire"),
@@ -146,7 +146,7 @@ Est-ce utile ?""")),
         ("email", 0, "email", "Sécurité de votre nouvel établissement", _e("""
 Un nouvel établissement, c'est une équipe à former : qui guide l'évacuation, qui intervient sur un départ de feu, qui porte secours.
 
-FORMA'ST forme à l'incendie et à l'évacuation, au secourisme (SST et MAC SST) et aux gestes et postures. Nos formateurs sont sapeurs-pompiers.
+FORMA'ST forme à l'incendie et à l'évacuation, au secourisme (SST et MAC SST) et aux gestes et postures. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.
 
 Pouvons-nous en parler 15 minutes ?""")),
         ("appel", 3, "", "", "", "Appeler : date d'ouverture, effectif, consignes incendie déjà en place"),
@@ -168,7 +168,7 @@ Quelles dates vous conviendraient ?""")),
         ("email", 0, "email", "Formations sécurité pour vos clients", _e("""
 Vos clients vous interrogent peut-être sur leurs obligations de formation à la sécurité : secourisme, incendie, évacuation.
 
-FORMA'ST forme au secourisme (SST et MAC SST), à l'incendie et à l'évacuation et aux gestes et postures, partout en France. Nos formateurs sont sapeurs-pompiers.
+FORMA'ST forme au secourisme (SST et MAC SST), à l'incendie et à l'évacuation et aux gestes et postures, partout en France. Nos formateurs sont des professionnels expérimentés de la sécurité et du secourisme, dont des sapeurs-pompiers.
 
 Seriez-vous ouvert à un échange de 15 minutes, pour voir comment nous pourrions aider vos clients ensemble ?""")),
         ("appel", 4, "", "", "", "Appeler : type de clients, besoins entendus, façon de travailler ensemble"),

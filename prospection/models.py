@@ -398,7 +398,7 @@ class ProfilEntreprise(models.Model):
         "gestes et postures / TMS, QVT / RPS. Interventions partout en France, avec un interlocuteur unique."))
     habilitations = models.CharField(max_length=255, blank=True, default="Qualiopi ; habilitation INRS pour la formation SST")
     points_forts = models.TextField(blank=True, default=(
-        "Unité mobile de formation incendie (UMFI) et bac à flammes\nFormateurs sapeurs-pompiers\n"
+        "Unité mobile de formation incendie (UMFI) et bac à flammes\nFormateurs expérimentés en sécurité incendie, secourisme et prévention, dont des sapeurs-pompiers\n"
         "Distanciel sur Teams\nOrganisation nationale multi-sites avec contact unique"))
     site_web = models.URLField("Site internet de FORMA'ST", blank=True,
                                help_text="Les liens vers ce site, dans les e-mails, reçoivent une étiquette par séquence et par étape "

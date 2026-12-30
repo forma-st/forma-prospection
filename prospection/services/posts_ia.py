@@ -33,12 +33,12 @@ SUJETS = [
     "Former les nouveaux arrivants et les saisonniers rapidement",
     "Préparer le plan de formation sécurité de l'année prochaine",
     "Utiliser les reliquats de budget formation en fin d'année",
-    "Ce que font les formateurs sapeurs-pompiers différemment",
+    "Ce que l'expérience de terrain de nos formateurs change en formation",
 ]
 
 CONSIGNES_POST = """Tu rédiges un post LinkedIn pour la personne qui publie, au nom de FORMA'ST (profil ci-dessus).
 Règles absolues :
-1. N'invente rien : aucun chiffre, aucune anecdote, aucun client, aucune obligation réglementaire dont tu n'es pas sûr.
+1. N'invente rien : aucun chiffre, aucune anecdote, aucun client, aucune obligation réglementaire dont tu n'es pas sûr. Ne dis jamais que tous les formateurs sont sapeurs-pompiers : ce sont des professionnels expérimentés, dont des sapeurs-pompiers.
    Une anecdote ou un détail à fournir par l'auteur s'écrit [À COMPLÉTER : ce qu'il faut ajouter].
 2. Première ligne courte qui donne envie de lire la suite, sans « Saviez-vous que ».
 3. 600 à 1 300 caractères, paragraphes de une ou deux phrases, vouvoiement, français courant.

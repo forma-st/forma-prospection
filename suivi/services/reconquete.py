@@ -432,7 +432,7 @@ FORMULES = {"courtois": "Je vous prie d'agréer l'expression de mes salutations 
             "cordial": "Bien cordialement,", "direct": "Cordialement,"}
 # Écrits du point de vue du client qui les reçoit : un remerciement sincère, une raison d'agir maintenant (le maintien des
 # compétences), la facilité pour lui, une seule question. Aucune formation précise n'est citée pour les anciens clients :
-# seuls des faits du profil FORMA'ST (formateurs sapeurs-pompiers, sessions sur site, dates adaptées).
+# seuls des faits du profil FORMA'ST (formateurs expérimentés dont des sapeurs-pompiers, sessions sur site, dates adaptées).
 TEXTES = {
     "recyclage": {
         "courtois": (
@@ -441,7 +441,7 @@ Vous avez fait confiance à FORMA'ST pour former vos équipes, et nous vous en r
 
 Les compétences en sécurité s'entretiennent dans le temps : certaines formations doivent être renouvelées pour rester valables, et les nouveaux arrivants doivent être formés à leur tour. Il est temps de penser au renouvellement et au maintien des compétences de vos équipes.
 
-Nous pouvons organiser cette session dans vos locaux, aux dates qui conviennent à votre organisation, avec nos formateurs sapeurs-pompiers.
+Nous pouvons organiser cette session dans vos locaux, aux dates qui conviennent à votre organisation, avec nos formateurs expérimentés, dont des sapeurs-pompiers.
 
 Pourriez-vous m'indiquer la période qui vous conviendrait le mieux ? Je vous proposerai volontiers deux dates.""",
             "RE: Renouvellement des formations de vos équipes", """
@@ -454,7 +454,7 @@ Merci encore pour la confiance que vous nous avez accordée en formant vos équi
 
 C'est le bon moment pour penser au renouvellement et au maintien de leurs compétences : certaines formations se renouvellent pour rester valables, et vos nouveaux arrivants pourront être formés le même jour.
 
-Nous venons dans vos locaux, aux dates qui vous arrangent, avec nos formateurs sapeurs-pompiers.
+Nous venons dans vos locaux, aux dates qui vous arrangent, avec nos formateurs expérimentés, dont des sapeurs-pompiers.
 
 Souhaitez-vous que je vous propose deux dates ?""",
             "RE: Le renouvellement des formations de vos équipes", """
@@ -465,7 +465,7 @@ Si ce n'est pas le moment, dites-le-moi simplement : je vous recontacterai plus 
             "Renouveler les formations de vos équipes", """
 Vous avez formé vos équipes avec FORMA'ST : merci pour votre confiance.
 
-Il est temps de renouveler et de maintenir leurs compétences. Session dans vos locaux, à vos dates, avec nos formateurs sapeurs-pompiers.
+Il est temps de renouveler et de maintenir leurs compétences. Session dans vos locaux, à vos dates, avec nos formateurs expérimentés, dont des sapeurs-pompiers.
 
 Je vous propose deux dates ?""",
             "RE: Renouveler les formations de vos équipes", """
@@ -489,7 +489,7 @@ Vous avez déjà formé vos équipes avec FORMA'ST, et nous vous en remercions.
 
 Les équipes changent, les compétences s'entretiennent : c'est le bon moment pour penser au renouvellement et au maintien de leurs compétences.
 
-Nous pouvons en parler un quart d'heure et vous proposer un calendrier simple, dans vos locaux, avec nos formateurs sapeurs-pompiers.
+Nous pouvons en parler un quart d'heure et vous proposer un calendrier simple, dans vos locaux, avec nos formateurs expérimentés, dont des sapeurs-pompiers.
 
 Quel moment vous arrangerait ?""",
             "RE: Où en sont les formations sécurité de vos équipes ?", """
@@ -509,7 +509,7 @@ Je vous envoie quelques dates pour les mois à venir ?"""),
             "Votre projet de formation", """
 {rappel_devis}Nous vous remercions de l'intérêt que vous avez porté à nos formations.
 
-Votre projet est-il toujours d'actualité ? Je peux actualiser notre proposition et vous soumettre de nouvelles dates, dans vos locaux, avec nos formateurs sapeurs-pompiers.""",
+Votre projet est-il toujours d'actualité ? Je peux actualiser notre proposition et vous soumettre de nouvelles dates, dans vos locaux, avec nos formateurs expérimentés, dont des sapeurs-pompiers.""",
             "RE: Votre projet de formation", """
 Je me permets de revenir vers vous au sujet de votre projet de formation. Une simple réponse, même pour un report, me permettra de vous recontacter au bon moment."""),
         "cordial": (
